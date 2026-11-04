@@ -4,11 +4,29 @@
 <meta publisher="Local GpuLcd Tool"/>
 <meta property="previewState" label="Preview / LCD test" type="combobox" values="Auto,Working,Waiting,Done,Idle" default="Auto"/>
 <meta property="intensity" label="Brightness" type="number" min="5" max="100" default="55"/>
+<meta property="nightMode" label="Night blackout (set by GpuLcd)" type="boolean" default="0"/>
 </head><body style="margin:0;padding:0"><canvas id="exCanvas" width="320" height="200"></canvas></body>
 <script>
 var canvas=document.getElementById("exCanvas"),ctx=canvas.getContext("2d");
 var state="idle",updated=Date.now(),lastPreview="Auto",manualState="",manualUntil=0,sequence=0;
 var taskClient="codex",stateStarted=Date.now();
+// The shared 9-color table (same values as DotMatrixScene.cs); full-brightness hex per brand and state.
+// The working sweep glow uses the brand's working color. Manual previews (no source) use Codex.
+var PALETTE={
+ codex:{working:"#00C8F0",waiting:"#FF3DA8",done:"#C6F01E"},
+ claude:{working:"#E8622C",waiting:"#FFD21F",done:"#5BD44A"},
+ dsh:{working:"#4D6BFE",waiting:"#A24DFF",done:"#10D9A0"}
+};
+var IDLE_BASE=[40,220,196]; // covered by the rainbow stripes; kept for the idle brightness factor only
+function rgbOf(hex){var n=parseInt(hex.slice(1),16);return [(n>>16)&255,(n>>8)&255,n&255];}
+// One rhythm for every brand, as a brightness factor over the age of the shown state (ms):
+// working flows slowly (2.52 s), waiting breathes faster (1.92 s), done fades in once over 1 s and then holds.
+function rhythm(shown,age){
+ if(shown==="working")return .75+.25*Math.sin(age*Math.PI/1260);
+ if(shown==="waiting")return .35+.65*(.5+.5*Math.sin(age*Math.PI/960));
+ if(shown==="done")return .55+.45*Math.min(1,age/1000);
+ return .45;
+}
 var idleDuration=5400,idleEpoch=Date.now(),lastShown="",idleSynced=false,idleRate=1;
 var idlePalette=[[0,255,20,0],[900,255,151,0],[1800,255,239,0],[2700,10,238,0],[3600,0,150,255],[4500,101,63,255]];
 function idleColors(now,position){
@@ -19,8 +37,31 @@ function idleColors(now,position){
  var mix=Math.max(0,Math.min(1,(t-a[0])/(end-a[0])));
  return a.slice(1).map(function(v,j){return v+(b[j+1]-v)*mix;});
 }
-var blackout=false;
+var blackout=false,booted=false,lastNightProp=null; // explicit: a re-run must not inherit the old value
 try{blackout=localStorage.getItem("GpuLcdNightMode")==="1";}catch(error){}
+// SignalRGB keeps effect properties across reloads; localStorage is not guaranteed to persist.
+function nightProp(){
+ if(typeof nightMode==="undefined")return false;
+ return nightMode===true || nightMode===1 || nightMode==="1" || nightMode==="true";
+}
+// Logs only real changes, so the 2 s sleep heartbeat does not flood the canvas log GpuLcd reads.
+function setBlackout(on){
+ if(on===blackout)return;
+ blackout=on;
+ try{localStorage.setItem("GpuLcdNightMode",blackout?"1":"0");}catch(error){}
+ if(!blackout){manualUntil=0;lastPreview=typeof previewState==="string"?previewState:"Auto";}
+ console.log("GpuLcdBlackout="+(blackout?"on":"off")+";ts="+Date.now());
+}
+// The persistent property applies on the first frame after a (re)load and whenever GpuLcd changes it;
+// sleep/wake events still switch instantly. The boot marker lets GpuLcd notice a reload during blackout.
+function syncNight(){
+ var night=nightProp();
+ if(night!==lastNightProp){
+  if(night || lastNightProp!==null)setBlackout(night);
+  lastNightProp=night;
+ }
+ if(!booted){booted=true;console.log("GpuLcdBoot="+Date.now()+";night="+(blackout?"1":"0"));}
+}
 function valid(s){return ["idle","working","waiting","done"].indexOf(s)>=0;}
 function onCanvasApiEvent(e){
  if(!e || e.sender!=="GpuLcdTool")return;
@@ -29,10 +70,7 @@ function onCanvasApiEvent(e){
  if(typeof name!=="string" || name.length>100)return;
  try{name=decodeURIComponent(name);}catch(error){return;}
  if(name==="sleep" || name==="wake"){
-  blackout=name==="sleep";
-  try{localStorage.setItem("GpuLcdNightMode",blackout?"1":"0");}catch(error){}
-  if(!blackout){manualUntil=0;lastPreview=typeof previewState==="string"?previewState:"Auto";}
-  console.log("GpuLcdBlackout="+(blackout?"on":"off")+";ts="+Date.now());
+  setBlackout(name==="sleep");
   return;
  }
  var incomingClient="codex",scoped=/^(claude|codex|dsh)@(working|waiting|done)$/.exec(name);
@@ -66,22 +104,15 @@ function idleSaturation(rgb){
  return rgb.map(function(v){return hi-(hi-v)*factor;});
 }
 function update(){
+ syncNight();
  if(blackout){ctx.fillStyle="rgb(0,0,0)";ctx.fillRect(0,0,320,200);window.requestAnimationFrame(update);return;}
  var now=Date.now();poll(now);if(now-updated>45000)state="idle";
- var colors={working:[50,157,245],waiting:[242,169,42],done:[34,207,92],idle:[40,220,196]};
- var shown=now<manualUntil?manualState:state;
- var isClaude=now>=manualUntil && taskClient==="claude" && shown!=="idle";
- var isDsh=now>=manualUntil && taskClient==="dsh" && shown!=="idle";
- if(isClaude)colors={working:[217,99,61],waiting:[240,170,31],done:[96,200,96]};
- if(isDsh)colors={working:[77,107,254],waiting:[255,159,69],done:[46,211,183]};
+ var manual=now<manualUntil,shown=manual?manualState:state;
+ var brand=!manual && (taskClient==="claude" || taskClient==="dsh")?taskClient:"codex";
  if(shown!==lastShown){if(shown==="idle" && !idleSynced)idleEpoch=now;lastShown=shown;}
- var color=colors[shown],strength=(typeof intensity==="number"?intensity:55)/100;
- var pulse=shown==="working"?.65+.35*Math.sin(now/1100):shown==="waiting"?.65+.25*Math.sin(now/700):shown==="done"?.75+.25*Math.cos(now/500):.45;
- if(isClaude){
-  var age=Math.max(0,now-stateStarted);
-  pulse=shown==="working"?.75+.25*Math.sin(age*Math.PI/1260):shown==="waiting"?.35+.65*(.5+.5*Math.sin(age*Math.PI/960)):.55+.45*Math.min(1,age/1000);
- }
- var k=strength*pulse;
+ var color=shown==="idle"?IDLE_BASE:rgbOf(PALETTE[brand][shown]),strength=(typeof intensity==="number"?intensity:55)/100;
+ var age=Math.max(0,now-(manual?manualUntil-8000:stateStarted));
+ var k=strength*rhythm(shown,age);
  ctx.fillStyle="rgb("+color.map(function(v){return Math.round(v*k);}).join(",")+")";
  ctx.fillRect(0,0,320,200);
  if(shown==="idle"){
@@ -93,7 +124,7 @@ function update(){
  }
  if(shown==="working"){
   var x=(now/18)%440-60,g=ctx.createLinearGradient(x-60,0,x+60,0);
-  var glow=isClaude?"217,99,61":isDsh?"77,107,254":"80,180,255";
+  var glow=rgbOf(PALETTE[brand].working).join(",");
   g.addColorStop(0,"rgba("+glow+",0)");g.addColorStop(.5,"rgba("+glow+",0.12)");g.addColorStop(1,"rgba("+glow+",0)");
   ctx.fillStyle=g;ctx.fillRect(x-60,0,120,200);
  }

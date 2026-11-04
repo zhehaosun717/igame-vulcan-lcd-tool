@@ -54,21 +54,54 @@ namespace GpuLcd {
   string signalAckState="",signalAckClient="codex",lastCanvasMarker="",lastSignalPreview="Auto";
   string SignalAckText { get { return "SignalRGB：灯效脚本已确认 "+(signalAckState=="idle" ? "" : ClientLabel(signalAckClient)+" / ")+signalAckState; } }
   bool signalReadBusy;
+  // Persistent "nightMode" effect property: SignalRGB keeps it across effect reloads, unlike the template's
+  // localStorage. Pending until a read confirms the loaded effect carries the wanted value (or has no property).
+  bool nightPropPending=true; DateTime nightPropUntil=DateTime.UtcNow.AddMinutes(2);
+  long lastEffectBoot; bool nightReloadResend; string lastNightPropLog=""; DateTime lastNightPropWrite; bool lastNightPropValue;
+  void MarkNightPropPending(){nightPropPending=true;nightPropUntil=DateTime.UtcNow.AddMinutes(2);}
   void StartSignalBridge(){
-   if(!linkCfg.Signal || signalReadBusy || (DateTime.UtcNow-lastSignalRead).TotalSeconds<3)return;
+   if(nightPropPending && !linkCfg.NightMode && !linkCfg.Signal && DateTime.UtcNow>nightPropUntil)nightPropPending=false;
+   // Night mode needs the bridge even with lighting sync off: it writes the property and watches for reloads.
+   if(!(linkCfg.Signal || linkCfg.NightMode || nightPropPending) || signalReadBusy || (DateTime.UtcNow-lastSignalRead).TotalSeconds<3)return;
    if(signalBridge==null)signalBridge=new SignalReadClient();
    var reader=signalBridge;signalReadBusy=true;lastSignalRead=DateTime.UtcNow;
+   bool wantNight=linkCfg.NightMode;
+   // Same value rewritten at most every 30 s, in case the read-back lags or never reflects the write.
+   bool mayWrite=wantNight!=lastNightPropValue || (DateTime.UtcNow-lastNightPropWrite).TotalSeconds>=30;
    Task.Run(()=>{
-    string status="",settings="",logs="",error="";
+    string status="",settings="",logs="",error="",propResult="";bool? prop=null;
     try{
      status=reader.Read("read_status",new{});
      if(status.Contains("Current effect: CodexLCD,")){
       settings=reader.Read("read_effectsettings",new{});
       logs=reader.Read("debug_canvaslogs",new{limit=12});
+      prop=SignalProtocol.NightProperty(settings);
+      if(prop.HasValue && prop.Value!=wantNight && mayWrite){
+       // Only the template's own nightMode property is written; nothing else about the effect changes.
+       try{reader.Read("effect_setproperties",new Dictionary<string,object>{{"nightMode",wantNight}});propResult="OK";}
+       catch(Exception ex){propResult="ERR "+ex.Message;}
+      }
      }
     }catch(Exception ex){error=ex.Message;}
     try{BeginInvoke(new Action(()=>{
-     signalReadBusy=false;if(!linkCfg.Signal)return;
+     signalReadBusy=false;
+     string propLog=propResult=="" ? "" : "SignalRGB 熄灯属性 nightMode="+(wantNight?"true":"false")+" 写入："+propResult;
+     if(propLog!="" && propLog!=lastNightPropLog)Log(propLog);   // 写入失败会每 3 秒重试，同样的结果只记一次
+     if(propLog!=""){lastNightPropLog=propLog;lastNightPropWrite=DateTime.UtcNow;lastNightPropValue=wantNight;}
+     if(error=="" && status.Contains("Current effect: CodexLCD,") && wantNight==linkCfg.NightMode &&
+      (!prop.HasValue || (propResult=="" && prop.Value==wantNight)))nightPropPending=false;
+     long boot=SignalProtocol.LatestBoot(logs);
+     if(boot>0){
+      if(lastEffectBoot>0 && boot>lastEffectBoot){
+       if(linkCfg.NightMode){
+        Log("熄灯中检测到灯效重新加载（GpuLcdBoot="+boot+"），立即重发 sleep");
+        signalApplied="";lastSignalTry=DateTime.MinValue;nightReloadResend=true;
+       }else{signalWakePending=true;signalApplied="";}   // 重载后的灯效可能沿用旧熄灯标记：补发一次 wake 和当前状态
+       BeginInvoke(new Action(TickLinks));
+      }
+      if(boot>lastEffectBoot)lastEffectBoot=boot;
+     }
+     if(!linkCfg.Signal)return;
      if(error!=""){signalStatus.Text="SignalRGB：MCP "+error;return;}
      if(!status.Contains("Current effect: CodexLCD,")){signalStatus.Text="SignalRGB：请选中 CodexLCD 灯效";return;}
      var match=System.Text.RegularExpressions.Regex.Match(settings,@"property: previewState,.*?value: ([A-Za-z]+),");

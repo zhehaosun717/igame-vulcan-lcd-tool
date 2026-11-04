@@ -55,6 +55,7 @@ namespace GpuLcd {
             linkCfg.NightMode=on;SaveLinks();demoState="";demoUntil=DateTime.MinValue;
             debounce.Stop();revertTimer.Stop();liveTimer.Stop();
             signalApplied="";if(!on)signalWakePending=true;
+            MarkNightPropPending();lastSignalRead=DateTime.MinValue;   // 同步写入灯效的持久 nightMode 属性
             string error="";
             try {
                 if(connected){

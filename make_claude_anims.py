@@ -5,9 +5,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 W, H = 480, 128
 BG = (20, 20, 19)
-ORANGE = (217, 119, 87)       # Claude 橙
-GREEN = (120, 200, 120)
-AMBER = (240, 180, 60)
+ORANGE = (232, 98, 44)        # 工作 #E8622C 橙（三路统一 9 色）
+GREEN = (91, 212, 74)         # 完成 #5BD44A 草绿
+AMBER = (255, 210, 31)        # 等待 #FFD21F 金黄
 TEXT = (240, 238, 230)
 SUB = (150, 148, 140)
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))

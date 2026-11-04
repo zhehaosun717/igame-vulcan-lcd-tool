@@ -286,7 +286,7 @@ onUnmounted(() => {
 
     <Plate title="灯效说明">
       <p class="prose">
-        Codex：蓝色工作 / 橙色等待 / 翠绿呼吸完成。Claude Code：陶橙工作 / 琥珀呼吸等待 / 草绿渐亮完成。Codex 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。
+        Codex：天青工作 / 玫红等待 / 黄绿完成。Claude Code：橙色工作 / 金黄等待 / 草绿完成。DeepSeek Harness：深蓝工作 / 紫色等待 / 碧绿完成。灯光节奏三家一致：工作缓慢流动、等待较快呼吸、完成渐亮后保持。Codex 和 DeepSeek Harness 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。
       </p>
     </Plate>
 

@@ -7,7 +7,7 @@
 
 保持小工具在托盘运行。“联动”页分别开关 Codex、助手 B 和 SignalRGB。
 SignalRGB 选中免费本地灯效 CodexLCD；“打开 SignalRGB 灯效库”按钮可打开选择页面。
-工作为蓝色，等待操作为橙色，本轮结束为绿色。Codex 结束提示 30 秒，助手 B 保留 120 秒。
+三家各用一组颜色（见下方 9 色表）。Codex 和 DeepSeek Harness 结束提示 30 秒，Claude Code 保留 120 秒。
 结束后恢复默认动画；多个任务并行时等待操作优先，然后工作，最后结束提示。
 “本轮结束”不代表任务成功。30 分钟没有事件的状态自动过期。
 
@@ -17,19 +17,34 @@ GpuLcd 汇总 Codex、Claude Code 和 DeepSeek Harness 的会话状态，再统�
 
 | 来源 | 工作 / 等待 / 结束事件 | SignalRGB 配色 | 结束提示时长 |
 | --- | --- | --- | --- |
-| Codex | `working` / `waiting` / `done`（保留裸事件） | 原蓝色 / 橙色 / 翠绿呼吸 | 30 秒 |
-| Claude Code | `claude@working` / `claude@waiting` / `claude@done` | 原陶橙 / 琥珀呼吸 / 草绿渐亮 | 120 秒 |
-| DeepSeek Harness | `dsh@working` / `dsh@waiting` / `dsh@done` | 深蓝 `#4D6BFE` / 橙金 `#FF9F45` / 青绿 `#2ED3B7` | 30 秒 |
+| Codex | `working` / `waiting` / `done`（保留裸事件） | 天青 `#00C8F0` / 玫红 `#FF3DA8` / 黄绿 `#C6F01E` | 30 秒 |
+| Claude Code | `claude@working` / `claude@waiting` / `claude@done` | 橙 `#E8622C` / 金黄 `#FFD21F` / 草绿 `#5BD44A` | 120 秒 |
+| DeepSeek Harness | `dsh@working` / `dsh@waiting` / `dsh@done` | 深蓝 `#4D6BFE` / 紫 `#A24DFF` / 碧绿 `#10D9A0` | 30 秒 |
+
+1.0.7 起 SignalRGB 灯效与 Dot Matrix Studio 点阵屏共用这 9 色（模板 `PALETTE`、`DotMatrixScene.cs` 两处常量）。节奏三家一致：工作缓慢流动（2.52 秒一周，亮度 50%–100%，横扫光带用该品牌工作色），等待较快呼吸（1.92 秒一周，35%–100%），完成从 55% 用 1 秒渐亮到满亮后保持，不再闪烁。手动预览没有来源，按 Codex 这组颜色显示。下文旧版本记录里的颜色是当时的历史配色。
 
 灯效接受原文及 URL 编码事件，发送者仍必须为 `GpuLcdTool`。非空闲状态按来源配色；同状态切换来源也会生效，同来源的结束心跳不重启动画。`idle`、`idle@epoch@offset[@percent]`、`sleep` 和 `wake` 协议不变，熄灯始终优先于任务和手动预览。
 
 回执保留 `GpuLcdState=状态;seq=序号` 旧格式；Claude/DSH 追加 `;client=claude` 或 `;client=dsh`。GpuLcd 连同来源一起去重并显示确认来源；不带来源的旧回执仍表示 Codex。
 
-DSH 事件的 `UserPromptSubmit` 可带 `state: "waiting"`，一次替换旧轮次并直接进入等待，供插件恢复丢失的启动事件；不必先发 working 再发等待。`state` 省略、空值（含 null）或 `"working"` 沿用工作启动，其他非空值拒绝该次 DSH 启动。此扩展仅对 `client: "dsh"` 的启动事件有效，其他客户端和非启动事件忽略它；原有非启动事件的轮次与关闭检查、优先级和 15 秒来源保持规则不变。
+DSH 事件的 `UserPromptSubmit` 可带 `state: "waiting"`，一次替换旧轮次并直接进入等待，供插件恢复丢失的启动事件；不必先发 working 再发等待。`state` 省略、空值（含 null）或 `"working"` 沿用工作启动，其他非空值拒绝该次 DSH 启动。此扩展仅对 `client: "dsh"` 的启动事件有效，其他客户端和非启动事件忽略它；原有非启动事件的轮次与关闭检查不变；显示优先级见下方「1.0.7 显示规则」。
 
-事件入口只接收精确小写的 `codex`、`claude`、`dsh`。未知来源、大小写变体、空字符串和显式 null 均不落入 Codex；旧事件省略 `client` 字段时仍使用默认 Codex。关闭某客户端会清除其已合并状态，重新开启只接收新事件，不恢复旧任务。相同优先级的显示来源至少保持 15 秒；等待优先于工作，工作优先于结束。
+事件入口只接收精确小写的 `codex`、`claude`、`dsh`。未知来源、大小写变体、空字符串和显式 null 均不落入 Codex；旧事件省略 `client` 字段时仍使用默认 Codex。关闭某客户端会清除其已合并状态，重新开启只接收新事件，不恢复旧任务。显示优先级见下方「1.0.7 显示规则」。
 
 此修复仅通过离线状态机、脚本渲染和设置合并测试验证，未连接真实灯光或屏幕。部署仍需另行安装新版 GpuLcd、更新 SignalRGB 本地模板，并在用户许可下验证真实事件与设备输出；本次不修改真实 DSH profile、不重启应用、不上传屏幕。
+
+## 1.0.7 显示规则与熄灯修复
+
+显卡屏、SignalRGB 和点阵屏共用 `LinkState.Current()` / `CurrentClient` 的同一个结果，不再各自判断。
+
+- 优先级：等待（立即抢占）> 10 秒内刚完成的一轮 > 工作 > 较旧的完成（Codex / DSH 30 秒、Claude 120 秒回退窗口不变）。完成不会再被别的会话的工作盖住；同一会话发起新一轮（UserPromptSubmit）时立即结束它的完成展示。
+- 工作中固定显示「本轮开始最早」的会话（每个会话条目记录本轮开始时间；Claude 的 turn_id 为空，按 UserPromptSubmit 时刻计），直到它 Stop / SessionEnd / Interrupt / 30 分钟过期才换下一个；工具事件不再导致约 15 秒一次的来回切换。等待结束或 10 秒完成展示结束后回到这个固定会话。两个来源同时等待时仍保留 15 秒来源保持。
+- 显卡屏：联动播放不再挂 30 分钟恢复定时器。恢复定时器（只由管道 `flash 文件 秒数` 设置）触发时，若联动非空闲则把屏幕交还当前联动动画；若屏幕被任何途径恢复成默认动画而联动仍非空闲，下一个 tick 重发联动动画并记日志「联动重发」。外部 `play` 显式播放的其他文件不被抢回。
+- 熄灯：灯效新增持久属性 `nightMode`（boolean，默认 0）。GpuLcd 切换熄灯时经 SignalRGB MCP 的 `effect_setproperties`（参数为扁平对象 `{"nightMode": true}`）写入，读回 `read_effectsettings` 确认；只写这一个属性。灯效每次加载的第一帧就读该属性，重载后保持全黑；不再依赖未持久化的 localStorage。sleep / wake 事件协议不变，重复 sleep 不再刷日志。
+- 兜底：熄灯期间 sleep 每 2 秒重发；灯效每次加载打印一次 `GpuLcdBoot=毫秒;night=0|1`，GpuLcd 在熄灯中读到新的启动标记就立即重发 sleep。日志会记录「熄灯中检测到灯效重新加载」「灯效重载后已重发 sleep」和属性写入结果，便于复查。熄灯期间及切换后约 2 分钟内，即使未开启 SignalRGB 同步也会运行 MCP 读取与属性写入。
+- 旧模板（无 `nightMode` 属性）照旧只靠 sleep 心跳；需要把新的 `CodexLCD.template.html` 重新导入 SignalRGB 才有持久熄灯。
+
+验证：离线状态机测试（含 2 小时逐秒的屏幕错位模拟及 1.0.6 规则的反向对照）、灯效脚本渲染测试（含 20 次重载零亮帧）、完整宿主在临时目录编译通过。未连接真实屏幕、未调用写入类 MCP 工具、未重启 SignalRGB 或 GpuLcd；实际效果需新版部署后观察。
 
 ## 双向连接
 

@@ -61,8 +61,8 @@ namespace GpuLcd {
             Equal("done/codex", DotMatrixScene.Key("done", "asst", false), "other clients count as codex");
             Equal("working/dsh", DotMatrixScene.Key("working", "dsh", false), "deepseek harness key");
             Equal("#4D6BFE", DotMatrixScene.For("working", "dsh", false)["color"], "deepseek working blue");
-            Equal("#FF9F45", DotMatrixScene.For("waiting", "dsh", false)["color"], "deepseek waiting amber");
-            Equal("#2ED3B7", DotMatrixScene.For("done", "dsh", false)["color"], "deepseek done teal");
+            Equal("#A24DFF", DotMatrixScene.For("waiting", "dsh", false)["color"], "deepseek waiting purple");
+            Equal("#10D9A0", DotMatrixScene.For("done", "dsh", false)["color"], "deepseek done jade");
             foreach (var state in new[] { "working", "waiting", "done" })
                 True(Json(DotMatrixScene.For(state, "dsh", false)) != Json(DotMatrixScene.For(state, "codex", false))
                     && Json(DotMatrixScene.For(state, "dsh", false)) != Json(DotMatrixScene.For(state, "claude", false)),
@@ -71,14 +71,19 @@ namespace GpuLcd {
             // Scenes: JSON the panel's validator accepts (no nulls).
             Equal("{\"kind\":\"pixels\",\"frames\":[[]],\"palette\":{}}", Json(DotMatrixScene.For("working", "claude", true)), "night blanks the panel");
             Equal("{\"kind\":\"status\",\"status\":\"idle\"}", Json(DotMatrixScene.For("idle", "codex", false)), "idle scene");
-            Equal("{\"kind\":\"status\",\"status\":\"working\",\"color\":\"#3C82FF\"}", Json(DotMatrixScene.For("working", "codex", false)), "codex working blue, no label");
-            Equal("{\"kind\":\"status\",\"status\":\"waiting\",\"color\":\"#F0B43C\"}", Json(DotMatrixScene.For("waiting", "claude", false)), "claude waiting amber, no label");
-            Equal("#B478FF", DotMatrixScene.For("waiting", "codex", false)["color"], "codex waiting violet");
-            Equal("#3CDCDC", DotMatrixScene.For("done", "codex", false)["color"], "codex done teal");
+            Equal("{\"kind\":\"status\",\"status\":\"working\",\"color\":\"#00C8F0\"}", Json(DotMatrixScene.For("working", "codex", false)), "codex working sky-cyan, no label");
+            Equal("{\"kind\":\"status\",\"status\":\"waiting\",\"color\":\"#FFD21F\"}", Json(DotMatrixScene.For("waiting", "claude", false)), "claude waiting golden, no label");
+            Equal("#FF3DA8", DotMatrixScene.For("waiting", "codex", false)["color"], "codex waiting rose");
+            Equal("#C6F01E", DotMatrixScene.For("done", "codex", false)["color"], "codex done yellow-green");
             foreach (var state in new[] { "working", "waiting", "done" })
                 True(Json(DotMatrixScene.For(state, "claude", false)) != Json(DotMatrixScene.For(state, "codex", false)), "assistants differ when " + state);
-            Equal("#D97757", DotMatrixScene.For("working", "claude", false)["color"], "claude working terracotta");
-            Equal("#78C878", DotMatrixScene.For("done", "claude", false)["color"], "claude done green");
+            Equal("#E8622C", DotMatrixScene.For("working", "claude", false)["color"], "claude working orange");
+            Equal("#5BD44A", DotMatrixScene.For("done", "claude", false)["color"], "claude done grass green");
+            // 1.0.7: all nine brand/state colours are distinct.
+            var nine = new HashSet<string>();
+            foreach (var client in new[] { "codex", "claude", "dsh" })
+                foreach (var state in new[] { "working", "waiting", "done" }) nine.Add(Convert.ToString(DotMatrixScene.For(state, client, false)["color"]));
+            Equal(9, nine.Count, "nine distinct colours");
             foreach (var state in new[] { "idle", "working", "waiting", "done" })
                 foreach (var client in new[] { "codex", "claude" })
                     True(!Json(DotMatrixScene.For(state, client, false)).Contains("null"), "no nulls for " + state + "/" + client);
@@ -124,12 +129,12 @@ namespace GpuLcd {
             var claudeWorking = DotMatrixScene.For("working", "claude", false);
             True(DotMatrixScene.Matches(claudeWorking, S(Json(claudeWorking))), "same scene matches");
             True(DotMatrixScene.Matches(claudeWorking, S("{\"kind\":\"status\",\"status\":\"working\"}")), "colour dropped by an older panel app still matches");
-            True(DotMatrixScene.Matches(claudeWorking, S("{\"kind\":\"status\",\"status\":\"working\",\"color\":\"d97757\"}")), "colour case and # do not matter");
+            True(DotMatrixScene.Matches(claudeWorking, S("{\"kind\":\"status\",\"status\":\"working\",\"color\":\"e8622c\"}")), "colour case and # do not matter");
             True(!DotMatrixScene.Matches(claudeWorking, S("{\"kind\":\"status\",\"status\":\"thinking\"}")), "another sender's status");
             True(!DotMatrixScene.Matches(claudeWorking, S(Json(DotMatrixScene.For("working", "codex", false)))), "other client");
             True(DotMatrixScene.Matches(DotMatrixScene.For("done", "dsh", false), S(Json(DotMatrixScene.For("done", "dsh", false)))), "deepseek scene matches itself");
             True(!DotMatrixScene.Matches(DotMatrixScene.For("done", "dsh", false), S(Json(DotMatrixScene.For("done", "codex", false)))), "deepseek is not codex");
-            True(!DotMatrixScene.Matches(claudeWorking, S("{\"kind\":\"status\",\"status\":\"working\",\"label\":\"Claude\",\"color\":\"#D97757\"}")), "a label we did not send");
+            True(!DotMatrixScene.Matches(claudeWorking, S("{\"kind\":\"status\",\"status\":\"working\",\"label\":\"Claude\",\"color\":\"#E8622C\"}")), "a label we did not send");
             True(!DotMatrixScene.Matches(claudeWorking, S("{\"kind\":\"mood\",\"mood\":\"happy\"}")), "an agent's mood");
             True(!DotMatrixScene.Matches(claudeWorking, null), "nothing shown (app restarted)");
             var idle = DotMatrixScene.For("idle", "codex", false);

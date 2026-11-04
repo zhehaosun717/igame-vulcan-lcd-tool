@@ -676,6 +676,8 @@ namespace GpuLcd
                 {
                     revertTimer.Stop();
                     if (uploading) { revertTimer.Interval = 3000; revertTimer.Start(); return; }   // 上传中不写串口，传完再恢复
+                    // 联动非空闲时不恢复默认动画：把屏幕交还给当前联动动画，避免显卡屏待机而灯光/点阵屏仍显示任务状态
+                    if (!ScreenLink.RevertToDefault(linkShown)) { linkApplied = "restore"; lastLcdTry = DateTime.MinValue; TickLinks(); return; }
                     if (!linkCfg.NightMode && connected && !string.IsNullOrEmpty(cfg.Current) && lstFiles.Items.Contains(cfg.Current) && playing != cfg.Current)
                     {
                         if (Quiet(() => dev.PlayMovie(cfg.Current))) { playing = cfg.Current; MarkMovieStarted(cfg.Current); Log("恢复默认动画 " + cfg.Current); }

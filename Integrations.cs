@@ -40,7 +40,7 @@ namespace GpuLcd {
             var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
                 WrapContents = false, AutoScroll = true, Padding = new Padding(16) };
             flow.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(500,0),
-                Text = "Codex：蓝色工作 / 橙色等待 / 翠绿呼吸完成\r\nClaude Code：陶橙工作 / 琥珀呼吸等待 / 草绿渐亮完成\r\nDeepSeek Harness：深蓝工作 / 金黄等待 / 青绿完成\r\nCodex 和 DeepSeek Harness 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。", Margin = new Padding(0,0,0,14) });
+                Text = "Codex：天青工作 / 玫红等待 / 黄绿完成\r\nClaude Code：橙色工作 / 金黄等待 / 草绿完成\r\nDeepSeek Harness：深蓝工作 / 紫色等待 / 碧绿完成\r\n灯光节奏三家一致：工作缓慢流动、等待较快呼吸、完成渐亮后保持。\r\nCodex 和 DeepSeek Harness 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。", Margin = new Padding(0,0,0,14) });
             var codex = new CheckBox { Text = "接收 Codex 任务事件", AutoSize = true, Checked = linkCfg.Codex };
             codex.CheckedChanged += (s,e) => { linkCfg.Codex = codex.Checked; if (!codex.Checked) linkState.ClearClient("codex"); SaveLinks(); TickLinks(); };
             chkCodex = codex; flow.Controls.Add(codex);
@@ -90,7 +90,7 @@ namespace GpuLcd {
             signalStatus.Text = "SignalRGB：未连接";
             flow.Controls.Add(linkStatus); flow.Controls.Add(signalStatus); flow.Controls.Add(dotStatus);
             flow.Controls.Add(new Label { AutoSize = true, ForeColor = Color.Gray, MaximumSize = new Size(500,0),
-                Text = "保持小工具在托盘运行即可。Codex 钩子首次使用需在 Codex 的 /hooks 中审阅并启用。\r\nSignalRGB 需运行并选中 CodexLCD 灯效；状态回执显示在下方。\r\n多个任务同时运行时：等待授权优先，其次工作中。30 分钟无事件的状态自动过期。\r\nSignalRGB 中的 Preview 可反向触发小屏幕，持续 8 秒。\r\n只传递事件类型与会话标识，不保存或传递对话正文。" });
+                Text = "保持小工具在托盘运行即可。Codex 钩子首次使用需在 Codex 的 /hooks 中审阅并启用。\r\nSignalRGB 需运行并选中 CodexLCD 灯效；状态回执显示在下方。\r\n多个任务同时运行时：等待授权优先；刚结束的一轮先显示约 10 秒；工作中固定显示最先开始的那个，直到它这一轮结束。30 分钟无事件的状态自动过期。\r\nSignalRGB 中的 Preview 可反向触发小屏幕，持续 8 秒。\r\n只传递事件类型与会话标识，不保存或传递对话正文。" });
             var doc = new Button { Text="打开联动说明", AutoSize=true, MinimumSize=new Size(160,34), Margin=new Padding(0,12,0,0) };
             doc.Click += (s,e) => Process.Start("notepad.exe", "\"" + Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"integration","README.md") + "\"");
             flow.Controls.Add(doc);
@@ -174,24 +174,29 @@ namespace GpuLcd {
             string client=now<demoUntil && demoState!="" ? "codex" : linkState.CurrentClient;
             string text=state=="working" ? "正在工作" : state=="waiting" ? "等待授权" : state=="done" ? "本轮结束" : "空闲";
             if (state!=linkShown) { Log("联动状态：" + text); linkShown=state; }
-            if (!linkCfg.NightMode && !widgetOwnsScreen && !uploading && (state!=linkApplied || client!=linkAppliedClient && state!="idle") && (now-lastLcdTry).TotalSeconds>=2) {
+            // NeedsApply also re-sends a non-idle link animation when the screen was put back on the default animation,
+            // so the GPU LCD cannot stay on idle while SignalRGB and the dot matrix still show the task state.
+            if (!linkCfg.NightMode && !widgetOwnsScreen && !uploading && ScreenLink.NeedsApply(state, client, linkApplied, linkAppliedClient, playing, cfg.Current) && (now-lastLcdTry).TotalSeconds>=2) {
                 lastLcdTry=now;
-                string movie=ClientPrefix(client) + (state=="working" ? "work.savi" : state=="waiting" ? "ask.savi" : "done.savi");
+                string movie=ScreenLink.Movie(state, client);
+                bool resend=state!="idle" && state==linkApplied && client==linkAppliedClient;
                 string result;
-                try { result=File.Exists(StorageOps.Flag) ? "ERR 屏幕处于存储维护模式" : !connected ? "ERR 屏幕未连接" : state=="idle" ? HandleCommand("revert") : PlayExternal(movie,1800); }
+                // Link playback arms no revert timer: the link itself returns to idle (and reverts) when its state expires.
+                try { result=File.Exists(StorageOps.Flag) ? "ERR 屏幕处于存储维护模式" : !connected ? "ERR 屏幕未连接" : state=="idle" ? HandleCommand("revert") : PlayExternal(movie,0); }
                 catch(Exception ex) { result="ERR "+ex.Message; }
-                if(result.StartsWith("OK")) { linkApplied=state; linkAppliedClient=client; }
+                if(result.StartsWith("OK")) { linkApplied=state; linkAppliedClient=client; if(resend)Log("联动重发：屏幕被恢复成默认动画，重新播放 "+movie); }
                 linkStatus.Text="小屏幕："+(state=="idle" ? "" : ClientLabel(client)+" / ")+text+"　"+result;
             } else if (state==linkApplied) linkStatus.Text="小屏幕："+(state=="idle" ? "" : ClientLabel(client)+" / ")+text;
             TickDotMatrix(state, client, now);
             sharedState=state; signalOn=linkCfg.Signal;
-            if(!signalOn && signalBridge!=null){var old=signalBridge;signalBridge=null;old.Dispose();}
+            if(!signalOn && !linkCfg.NightMode && !nightPropPending && signalBridge!=null){var old=signalBridge;signalBridge=null;old.Dispose();}
             StartSignalBridge();
             if (linkCfg.Signal && (now-signalAckTime).TotalSeconds<4) signalStatus.Text=SignalAckText;
             if (!linkCfg.Signal && !linkCfg.NightMode && !signalWakePending) { signalStatus.Text="SignalRGB：同步未开启"; return; }
             string signalEvent=SignalProtocol.Event(state, client, linkCfg.NightMode, signalWakePending,
                 playing==cfg.Current ? idlePlaybackEpoch : 0, linkCfg.IdleOffsetMs, linkCfg.IdleRatePercent);
-            if (signalBusy || (now-lastSignalTry).TotalSeconds < (signalApplied==signalEvent ? 20 : .1)) return;
+            // While blacked out, re-send sleep every 2 s: a reloaded effect lights up until the next sleep arrives.
+            if (signalBusy || (now-lastSignalTry).TotalSeconds < (signalApplied==signalEvent ? (signalEvent=="sleep" ? 2 : 20) : .1)) return;
             signalBusy=true; lastSignalTry=now;
             Task.Run(() => {
                 string result; bool ok=false;
@@ -200,7 +205,7 @@ namespace GpuLcd {
                     req.Method="POST"; req.ContentLength=0; req.Timeout=1500; req.ReadWriteTimeout=1500; req.Proxy=null;
                     using(var resp=(HttpWebResponse)req.GetResponse()) { ok=(int)resp.StatusCode>=200 && (int)resp.StatusCode<300; result="HTTP "+(int)resp.StatusCode; }
                 } catch(Exception ex) { result=ex.Message; }
-                try { BeginInvoke(new Action(() => { signalBusy=false; if(ok){signalApplied=signalEvent;if(signalEvent=="wake")signalWakePending=false;} if(linkCfg.NightMode)nightLabel.Text="睡眠熄灯已开启；任务通知不会点亮设备。\r\n"+nightScreenResult+(ok?" 灯光熄灭指令已发送。":" 灯光接口未连通。"); if((DateTime.UtcNow-signalAckTime).TotalSeconds>=4) signalStatus.Text=ok ? "SignalRGB：事件接口已接收 "+signalEvent+"；请确认已应用 CodexLCD" : "SignalRGB：接口未连通　"+result; })); } catch { }
+                try { BeginInvoke(new Action(() => { signalBusy=false; if(ok){signalApplied=signalEvent;if(signalEvent=="wake")signalWakePending=false;} if(signalEvent=="sleep" && nightReloadResend){nightReloadResend=false;Log("熄灯中灯效重载后已重发 sleep："+result);} if(linkCfg.NightMode)nightLabel.Text="睡眠熄灯已开启；任务通知不会点亮设备。\r\n"+nightScreenResult+(ok?" 灯光熄灭指令已发送。":" 灯光接口未连通。"); if((DateTime.UtcNow-signalAckTime).TotalSeconds>=4) signalStatus.Text=ok ? "SignalRGB：事件接口已接收 "+signalEvent+"；请确认已应用 CodexLCD" : "SignalRGB：接口未连通　"+result; })); } catch { }
             });
         }
         void StopLinks() {

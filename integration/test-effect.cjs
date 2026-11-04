@@ -15,22 +15,29 @@ s.update();assert(typeof ctx.fillStyle==='string');
 assert(!html.includes('XMLHttpRequest'));assert(!html.includes('19347'));
 console.log('PASS effect sender/state validation, numbered event acknowledgement, manual preview, and rendering; no loopback requests.');
 
-// Sample actual rendered Done frames over a full breathing cycle.
-let clock=0;const doneFrames=[];
-const doneCtx={fillRect(){doneFrames.push(this.fillStyle)}};
-const doneSandbox={document:{getElementById(){return {getContext(){return doneCtx}}}},
- window:{requestAnimationFrame(){}},console:{log(){}},Date:{now:()=>clock},Math,
- previewState:'Auto',intensity:100};
-vm.createContext(doneSandbox);vm.runInContext(code,doneSandbox);
-doneSandbox.onCanvasApiEvent({sender:'GpuLcdTool',event:'done'});
-for(clock=0;clock<=3200;clock+=50)doneSandbox.update();
-const pixels=doneFrames.map(c=>c.match(/\d+/g).map(Number));
-const greens=pixels.map(c=>c[1]);
-assert(Math.max(...greens)>=206,'Done must reach full configured brightness');
-assert(Math.min(...greens)>=103 && Math.min(...greens)<=105,'Done must breathe down to half brightness');
-assert(new Set(doneFrames).size>20,'Done frames must visibly change over time');
-assert(pixels.every(c=>Math.abs(c[0]/c[1]-34/207)<.012 && Math.abs(c[2]/c[1]-92/207)<.012),'Done hue must remain emerald throughout the pulse');
-console.log('PASS Done rendered brightness range, temporal animation, and preserved emerald hue.');
+const NINE={codex:{working:[0,200,240],waiting:[255,61,168],done:[198,240,30]},
+ claude:{working:[232,98,44],waiting:[255,210,31],done:[91,212,74]},
+ dsh:{working:[77,107,254],waiting:[162,77,255],done:[16,217,160]}};
+const RHYTHM={working:a=>.75+.25*Math.sin(a*Math.PI/1260),waiting:a=>.35+.65*(.5+.5*Math.sin(a*Math.PI/960)),done:a=>.55+.45*Math.min(1,a/1000)};
+const scaled=(rgb,k)=>rgb.map(v=>Math.round(v*k));
+// 1.0.7: Done fades in once over 1 s, then holds steady (no blinking) for every brand, keeping its own hue.
+for(const [brand,event] of [['codex','done'],['claude','claude@done'],['dsh','dsh@done']]){
+ let clock=0;const doneFrames=[];
+ const doneCtx={fillRect(){doneFrames.push(this.fillStyle)}};
+ const box={document:{getElementById(){return {getContext(){return doneCtx}}}},window:{requestAnimationFrame(){}},console:{log(){}},
+  Date:{now:()=>clock},Math,previewState:'Auto',intensity:100};
+ vm.createContext(box);vm.runInContext(code,box);box.onCanvasApiEvent({sender:'GpuLcdTool',event});
+ for(clock=0;clock<=3200;clock+=50)box.update();
+ const pixels=doneFrames.map(c=>c.match(/\d+/g).map(Number)),base=NINE[brand].done;
+ assert.deepEqual(pixels[0],scaled(base,.55),brand+' Done starts at 55%');
+ assert.deepEqual(pixels[20],base,brand+' Done reaches full brightness after 1 s');
+ assert(pixels.slice(20).every(c=>c.join()===base.join()),brand+' Done holds steady after the fade (no pulse)');
+ assert(pixels.slice(0,21).every((c,i,a)=>i===0||c.every((v,j)=>v>=a[i-1][j])),brand+' Done fade never dims');
+ assert(new Set(doneFrames.slice(0,21)).size>=15,brand+' Done fade is visible');
+ const g=base.indexOf(Math.max(...base));
+ assert(pixels.every(c=>c.every((v,j)=>Math.abs(v/c[g]-base[j]/base[g])<.02)),brand+' Done hue is preserved');
+}
+console.log('PASS Done steady fade-in for Codex/Claude/DSH: 55% to full in 1 s, then constant, hue preserved.');
 // Idle follows the GIF palette timeline; heartbeat events must not restart it.
 let idleTime=0;const idlePixels=[];
 function idleRendered(){return JSON.stringify(idlePixels.slice(-64));}
@@ -119,25 +126,40 @@ nightSandbox.onCanvasApiEvent({sender:'GpuLcdTool',event:'wake'});nightSandbox.o
 nightFrames=[];nightSandbox.update();assert(nightFrames.some(c=>c!=='rgb(0,0,0)'));assert.equal(store.GpuLcdNightMode,'0');
 console.log('PASS blackout survives task/preview/timeout/reload and only explicit wake restores light.');
 
-// Claude follows its LCD assets; client changes must propagate even when state is unchanged.
-let ccTime=10000,ccFrames=[],ccStops=[];
-const ccCtx={fillRect(){ccFrames.push(this.fillStyle)},createLinearGradient(){return {addColorStop(p,c){ccStops.push(c)}}}};
-const cc={document:{getElementById(){return {getContext(){return ccCtx}}}},window:{requestAnimationFrame(){}},console:{log(){}},Date:{now:()=>ccTime},Math,previewState:'Auto',intensity:100};
-vm.createContext(cc);vm.runInContext(code,cc);
-const sendCC=event=>cc.onCanvasApiEvent({sender:'GpuLcdTool',event});
-const baseCC=()=>{ccFrames=[];cc.update();return ccFrames[0].match(/\d+/g).map(Number);};
-sendCC('working');sendCC('claude%40working');
-assert.equal(cc.taskClient,'claude');assert.deepEqual(baseCC(),[163,74,46]);
-assert(ccStops.every(c=>c.includes('217,99,61')),'Claude working glow must stay warm');
-sendCC('unknown@done');assert.equal(cc.state,'working');
-sendCC('claude@waiting');const amber=[];
-for(let i=0;i<=1920;i+=80){ccTime=10000+i;amber.push(baseCC());}
-assert(Math.max(...amber.map(c=>c[0]))>=239 && Math.min(...amber.map(c=>c[0]))<=86,'Claude waiting must breathe in amber');
-sendCC('claude@done');assert.deepEqual(baseCC(),[53,110,53]);ccTime+=1000;
-assert.deepEqual(baseCC(),[96,200,96]);ccTime+=20000;sendCC('claude@done');
-assert.deepEqual(baseCC(),[96,200,96],'Done heartbeat must not restart fade-in');
-sendCC('done');assert.equal(cc.taskClient,'codex');assert.notDeepEqual(baseCC(),[96,200,96]);
-console.log('PASS Claude terracotta/amber/soft green, source switching, warm glow and stable Done.');
+// 1.0.7: one 9-color table and one rhythm for all brands; client changes propagate even when the state is unchanged.
+const rhythmTrace={};
+for(const [brand,prefix] of [['codex','codex@'],['claude','claude@'],['dsh','dsh%40']]){
+ let ccTime=10000,ccFrames=[],ccStops=[];
+ const ccCtx={fillRect(){ccFrames.push(this.fillStyle)},createLinearGradient(){return {addColorStop(p,c){ccStops.push(c)}}}};
+ const cc={document:{getElementById(){return {getContext(){return ccCtx}}}},window:{requestAnimationFrame(){}},console:{log(){}},Date:{now:()=>ccTime},Math,previewState:'Auto',intensity:100};
+ vm.createContext(cc);vm.runInContext(code,cc);
+ const sendCC=event=>cc.onCanvasApiEvent({sender:'GpuLcdTool',event});
+ const baseCC=()=>{ccFrames=[];cc.update();return ccFrames[0].match(/\d+/g).map(Number);};
+ const colors=NINE[brand];rhythmTrace[brand]={};
+ sendCC(brand==='codex'?'claude@working':'working');sendCC(prefix+'working');
+ assert.equal(cc.taskClient,brand);assert.equal(cc.state,'working');
+ assert.deepEqual(baseCC(),scaled(colors.working,.75),brand+' working base color');
+ assert(ccStops.length && ccStops.every(c=>c.includes(colors.working.join(','))),brand+' working glow uses its own working color');
+ const flow=[];for(let i=0;i<=2520;i+=60){ccTime=10000+i;flow.push(baseCC());}
+ const wmax=Math.max(...flow.map(c=>Math.max(...c))),wmin=Math.min(...flow.map(c=>Math.max(...c))),top=Math.max(...colors.working);
+ assert(wmax>=top-1 && Math.abs(wmin-Math.round(top*.5))<=1,brand+' working flows slowly between 50% and 100%');
+ rhythmTrace[brand].working=flow.map(c=>Math.max(...c)/top);
+ sendCC('unknown@done');assert.equal(cc.state,'working','unknown source rejected');
+ const wStart=ccTime;sendCC(prefix+'waiting');const breathe=[];
+ for(let i=0;i<=1920;i+=40){ccTime=wStart+i;breathe.push(baseCC());}
+ const btop=Math.max(...colors.waiting),bmax=Math.max(...breathe.map(c=>Math.max(...c))),bmin=Math.min(...breathe.map(c=>Math.max(...c)));
+ assert(bmax>=btop-1 && Math.abs(bmin-Math.round(btop*.35))<=1,brand+' waiting breathes between 35% and 100%');
+ rhythmTrace[brand].waiting=breathe.map(c=>Math.max(...c)/btop);
+ sendCC(prefix+'done');assert.deepEqual(baseCC(),scaled(colors.done,.55));ccTime+=1000;
+ assert.deepEqual(baseCC(),colors.done);ccTime+=20000;sendCC(prefix+'done');
+ assert.deepEqual(baseCC(),colors.done,brand+' Done heartbeat must not restart fade-in');
+ if(brand!=='codex'){sendCC('done');assert.equal(cc.taskClient,'codex');assert.notDeepEqual(baseCC(),colors.done,'bare event returns to Codex');}
+}
+for(const st of ['working','waiting'])for(const brand of ['claude','dsh'])
+ assert(rhythmTrace[brand][st].every((v,i)=>Math.abs(v-rhythmTrace.codex[st][i])<.02),brand+' '+st+' rhythm matches Codex');
+const nineList=Object.values(NINE).flatMap(o=>Object.values(o).map(c=>c.join()));
+assert.equal(new Set(nineList).size,9,'nine distinct colors');
+console.log('PASS 9-color table, unified working flow / waiting breath / Done fade rhythm, own-color glow, source switching and stable Done.');
 
 // DSH retains its own source at every state, including same-state client switches.
 let dsTime=20000,dsFrames=[],dsStops=[],dsLogs=[];
@@ -147,13 +169,13 @@ const ds={document:{getElementById(){return {getContext(){return dsCtx}}}},windo
 vm.createContext(ds);vm.runInContext(code,ds);
 const sendDS=event=>ds.onCanvasApiEvent({sender:'GpuLcdTool',event});
 const baseDS=()=>{dsFrames=[];ds.update();return dsFrames[0].match(/\d+/g).map(Number);};
-const dsColors={working:[77,107,254],waiting:[255,159,69],done:[46,211,183]};
+const dsColors=NINE.dsh;
 for(const state of ['working','waiting','done']){
  dsTime+=2000;sendDS('claude@'+state);const other=baseDS();
  dsTime+=1;sendDS('dsh%40'+state);
  assert.equal(ds.state,state);assert.equal(ds.taskClient,'dsh');assert.equal(ds.stateStarted,dsTime);
- const actual=baseDS(),pulse=state==='working'?.65+.35*Math.sin(dsTime/1100):state==='waiting'?.65+.25*Math.sin(dsTime/700):.75+.25*Math.cos(dsTime/500);
- assert.deepEqual(actual,dsColors[state].map(v=>Math.round(v*pulse)),state+' rendered DSH color');
+ const actual=baseDS(); // stateStarted was just reset, so the shared rhythm is at age 0
+ assert.deepEqual(actual,scaled(dsColors[state],RHYTHM[state](0)),state+' rendered DSH color');
  assert.notDeepEqual(actual,other,state+' must not retain Claude color');
  assert.match(dsLogs[dsLogs.length-1],new RegExp('GpuLcdState='+state+';seq=\\d+;client=dsh$'));
  const started=ds.stateStarted;dsTime+=20000;const before=baseDS();sendDS('dsh@'+state);
@@ -170,6 +192,56 @@ for(const invalid of ['DSH@done','dsh@idle','dsh@sleep','dsh@unknown','other@wor
 for(const malformed of [null,undefined,42,{},'dsh@working'])ds.onCanvasApiEvent(malformed);
 ds.onCanvasApiEvent({sender:'other',event:'dsh@working'});assert.equal(ds.taskClient,'dsh');assert.equal(ds.state,'done');
 ds.previewState='Working';ds.poll(dsTime);const preview=baseDS();
-assert.deepEqual(preview,[50,157,245].map(v=>Math.round(v*(.65+.35*Math.sin(dsTime/1100)))),'manual preview remains legacy Codex palette');
+assert.deepEqual(preview,scaled(NINE.codex.working,RHYTHM.working(0)),'manual preview (no source) uses the Codex colors');
 ds.previewState='Auto';ds.poll(dsTime);dsTime+=45001;dsFrames=[];ds.update();assert.equal(ds.state,'idle','lost heartbeat safely returns to idle');
 console.log('PASS DSH three rendered colors, encoded source switching, per-client Done/heartbeat stability, malformed input and preview fallback.');
+
+// 1.0.7: the persistent nightMode effect property keeps the lights dark across reloads, even without localStorage.
+{
+ const meta=html.match(/<meta property="nightMode"[^>]*>/);
+ assert(meta && /type="boolean"/.test(meta[0]) && /default="0"/.test(meta[0]),'nightMode boolean property must be declared, default off');
+ let time=500000,frames=[],out=[];
+ const nctx={fillRect(){frames.push(this.fillStyle)},createLinearGradient(){return {addColorStop(){}}}};
+ const make=(extra)=>Object.assign({document:{getElementById(){return {getContext(){return nctx}}}},window:{requestAnimationFrame(){}},
+  console:{log(t){out.push(t)}},Date:{now:()=>time},Math,previewState:'Auto',intensity:100},extra);
+ // No localStorage at all (QtWebEngine did not persist it): the property alone blacks out the very first frame.
+ for(const value of [true,1,'1','true']){
+  const box=make({nightMode:value});vm.createContext(box);vm.runInContext(code,box);
+  box.onCanvasApiEvent({sender:'GpuLcdTool',event:'dsh@working'});
+  frames=[];box.update();assert.deepEqual(frames,['rgb(0,0,0)'],'first frame must be black for nightMode='+value);
+ }
+ // Reload loop: 20 reloads with tasks, previews and heartbeats in between never produce a lit frame.
+ const reload=make({nightMode:true});let lit=0;out=[];
+ for(let i=0;i<20;i++){
+  vm.createContext(reload);vm.runInContext(code,reload);
+  for(const ev of ['working','claude@waiting','dsh@done','idle@1791356400000@0','idle']){
+   reload.onCanvasApiEvent({sender:'GpuLcdTool',event:ev});reload.previewState=i%2?'Working':'Auto';
+   time+=700;frames=[];reload.update();lit+=frames.filter(c=>c!=='rgb(0,0,0)').length;
+  }
+ }
+ assert.equal(lit,0,'reloads while nightMode=true must never light up');
+ const boots=out.filter(t=>/^GpuLcdBoot=\d+;night=1$/.test(t));
+ assert.equal(boots.length,20,'each reload prints exactly one boot marker reporting blackout');
+ assert.equal(out.filter(t=>t.startsWith('GpuLcdBoot=')).length,20,'boot marker is printed once per load, not per frame');
+ // wake still lights immediately (legacy protocol), but a reload keeps following the property until GpuLcd clears it.
+ reload.onCanvasApiEvent({sender:'GpuLcdTool',event:'wake'});reload.onCanvasApiEvent({sender:'GpuLcdTool',event:'done'});
+ frames=[];reload.update();assert(frames.some(c=>c!=='rgb(0,0,0)'),'explicit wake restores light at once');
+ reload.onCanvasApiEvent({sender:'GpuLcdTool',event:'sleep'});frames=[];reload.update();assert.deepEqual(frames,['rgb(0,0,0)'],'sleep still blacks out at once');
+ // GpuLcd clears the property: the running effect lights up without a reload, and reloads stay lit.
+ reload.onCanvasApiEvent({sender:'GpuLcdTool',event:'wake'});reload.nightMode=false;frames=[];reload.update();
+ assert(frames.some(c=>c!=='rgb(0,0,0)'),'nightMode=false keeps the effect lit after wake');
+ vm.createContext(reload);vm.runInContext(code,reload);frames=[];reload.update();assert(frames.some(c=>c!=='rgb(0,0,0)'),'reload after night off is lit');
+ // Property switched on live (written by GpuLcd while the effect runs) blacks out on the next frame without an event.
+ reload.nightMode=true;frames=[];reload.update();assert.deepEqual(frames,['rgb(0,0,0)'],'live property change blacks out');
+ reload.nightMode=false;frames=[];reload.update();assert(frames.some(c=>c!=='rgb(0,0,0)'),'live property clear restores light');
+ // Property absent or false + legacy localStorage still behaves exactly as before (sleep latched across reload).
+ const store={};const legacy=make({localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v}});
+ vm.createContext(legacy);vm.runInContext(code,legacy);legacy.onCanvasApiEvent({sender:'GpuLcdTool',event:'sleep'});
+ vm.createContext(legacy);vm.runInContext(code,legacy);frames=[];legacy.update();assert.deepEqual(frames,['rgb(0,0,0)'],'legacy localStorage latch kept');
+ legacy.nightMode=false;vm.runInContext(code,legacy);frames=[];legacy.update();assert.deepEqual(frames,['rgb(0,0,0)'],'a false property never wakes a sleep latch by itself');
+ // The 2 s sleep heartbeat does not flood the canvas log GpuLcd reads for acknowledgements.
+ out=[];for(let i=0;i<10;i++)legacy.onCanvasApiEvent({sender:'GpuLcdTool',event:'sleep'});
+ assert.equal(out.length,0,'repeated sleep is silent');
+ legacy.onCanvasApiEvent({sender:'other',event:'wake'});assert.equal(legacy.blackout,true,'untrusted wake ignored');
+ console.log('PASS persistent nightMode property: black first frame, 20 reloads without a lit frame, boot markers, live switching, legacy sleep/wake unchanged.');
+}

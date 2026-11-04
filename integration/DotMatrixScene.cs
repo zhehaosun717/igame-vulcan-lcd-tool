@@ -3,18 +3,20 @@ using System.Collections.Generic;
 
 namespace GpuLcd {
     // Pure mapping from the merged assistant state to a Dot Matrix Studio scene: no I/O.
-    // The panel tells the assistants apart by colour alone (no text label): Claude Code keeps the warm colours of
-    // its LCD animations and SignalRGB effect, Codex gets a cool set, so the two differ in every state.
+    // The panel tells the assistants apart by colour alone (no text label). One shared 9-colour table (the same
+    // values as the SignalRGB template's PALETTE): every brand and state has its own colour.
     public static class DotMatrixScene {
+        // Claude Code: orange working, golden waiting, grass-green done.
         static readonly Dictionary<string, string> ClaudeColors = new Dictionary<string, string> {
-            { "working", "#D97757" }, { "waiting", "#F0B43C" }, { "done", "#78C878" }
+            { "working", "#E8622C" }, { "waiting", "#FFD21F" }, { "done", "#5BD44A" }
         };
+        // Codex: sky-cyan working, rose waiting, yellow-green done.
         static readonly Dictionary<string, string> CodexColors = new Dictionary<string, string> {
-            { "working", "#3C82FF" }, { "waiting", "#B478FF" }, { "done", "#3CDCDC" }
+            { "working", "#00C8F0" }, { "waiting", "#FF3DA8" }, { "done", "#C6F01E" }
         };
-        // DeepSeek Harness: deep blue working, amber waiting, teal done. Distinct from both warm Claude and cool Codex.
+        // DeepSeek Harness: deep blue working, purple waiting, jade done.
         static readonly Dictionary<string, string> DshColors = new Dictionary<string, string> {
-            { "working", "#4D6BFE" }, { "waiting", "#FF9F45" }, { "done", "#2ED3B7" }
+            { "working", "#4D6BFE" }, { "waiting", "#A24DFF" }, { "done", "#10D9A0" }
         };
 
         // Identifies what is on the panel, so a scene is only sent when it changes.

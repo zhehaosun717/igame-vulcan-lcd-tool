@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.0.6'
+VERSION = '1.0.7'
 PLUGIN_VERSION = '0.1.2'
 DSH_FLOOR = '>=0.2.1-rc.2'
 CSC = Path(r'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe')
@@ -120,14 +120,16 @@ def main():
     bundled = {name[len('dsh-plugin/'):]: data for name, data in portable.items() if name.startswith('dsh-plugin/')}
     require(bundled == standalone, 'Standalone and bundled plugin differ')
     print(f'PASS plugin {PLUGIN_VERSION}: {len(standalone)} files identical to source and portable (including LICENSE/CONTRACTS)', flush=True)
-    for name in ('dswork.gif', 'dsask.gif', 'dsdone.gif'):
-        relative = 'anims/' + name
-        require(portable[relative] == (ROOT / relative).read_bytes(), f'DSH GIF mismatch: {name}')
-        require(portable[relative][:6] in (b'GIF87a', b'GIF89a'), f'Not a GIF: {name}')
+    # All nine state animations, byte-identical to the sources: Claude/DSH in anims/, Codex in integration/anims/.
+    for relative in [f'anims/{p}{s}.gif' for p in ('cc', 'ds') for s in ('work', 'ask', 'done')] + \
+                    [f'integration/anims/cx{s}.gif' for s in ('work', 'ask', 'done')]:
+        require(relative in portable, f'State animation missing from package: {relative}')
+        require(portable[relative] == (ROOT / relative).read_bytes(), f'State animation mismatch: {relative}')
+        require(portable[relative][:6] in (b'GIF87a', b'GIF89a'), f'Not a GIF: {relative}')
     template = 'integration/CodexLCD.template.html'
     require(portable[template] == (ROOT / template).read_bytes(), 'Lighting template differs from accepted source')
     require(b'(claude|codex|dsh)@' in portable[template] and b';client=' in portable[template], 'DSH source/receipt template absent')
-    print('PASS three DSH GIFs and source-aware lighting template', flush=True)
+    print('PASS nine state GIFs (Claude / Codex / DSH) and source-aware lighting template', flush=True)
 
     with tempfile.TemporaryDirectory(prefix='GpuLcd-package-') as temp:
         temp = Path(temp)

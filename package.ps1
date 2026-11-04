@@ -8,7 +8,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$ver = '1.0.6'
+$ver = '1.0.7'
 $pluginVer = '0.1.2'
 $csc = 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe'
 Add-Type -AssemblyName System.IO.Compression
@@ -78,10 +78,11 @@ foreach ($name in 'package.json','dsh.plugin.json','cordis.patch.yml','README.md
 Copy-Item -LiteralPath (Join-Path $root 'dsh-plugin\lib') -Destination $dshStage -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $dshStage
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $stage
-foreach ($name in 'dswork.gif','dsask.gif','dsdone.gif') {
-  if (-not (Test-Path -LiteralPath (Join-Path $stage "anims\$name"))) { throw "Missing DSH animation: $name" }
-}
 Copy-Item -LiteralPath (Join-Path $root 'integration\anims') -Destination $integration -Recurse
+# All nine state animations: Claude and DSH in anims\, Codex in integration\anims\.
+foreach ($anim in 'anims\ccwork.gif','anims\ccask.gif','anims\ccdone.gif','anims\dswork.gif','anims\dsask.gif','anims\dsdone.gif','integration\anims\cxwork.gif','integration\anims\cxask.gif','integration\anims\cxdone.gif') {
+  if (-not (Test-Path -LiteralPath (Join-Path $stage $anim))) { throw "Missing state animation: $anim" }
+}
 $licenses = Join-Path $stage 'licenses'
 New-Item -ItemType Directory -Path $licenses -Force | Out-Null
 $ffmpeg = Join-Path $stage 'vendor\iGameCenter\SAVIConverter\tools\ffmpeg.exe'

@@ -29,7 +29,8 @@ namespace GpuLcd {
     foreach(var other in new[]{"codex","claude","dsh"})if(other!=first)s.Apply(ev(other,"UserPromptSubmit"),t.AddSeconds(2));
     s.Current(t.AddSeconds(14));Equal(first,s.CurrentClient);
     var latest=first=="dsh"?"claude":"dsh";
-    s.Apply(ev(latest,"PostToolUse"),t.AddSeconds(15));s.Current(t.AddSeconds(15));Equal(latest,s.CurrentClient);
+    // 1.0.7: working stays on the session that started first; newer activity elsewhere no longer takes over.
+    s.Apply(ev(latest,"PostToolUse"),t.AddSeconds(15));s.Current(t.AddSeconds(15));Equal(first,s.CurrentClient);
     s.Apply(ev(first,"PermissionRequest"),t.AddSeconds(16));Equal("waiting",s.Current(t.AddSeconds(16)));Equal(first,s.CurrentClient);
     s.ClearClient(first);Equal("working",s.Current(t.AddSeconds(17)));
    }
@@ -134,6 +135,143 @@ namespace GpuLcd {
    var priority=new LinkState();priority.Apply(E("UserPromptSubmit","cx"),t);priority.Current(t);
    priority.Apply(DshEvent("UserPromptSubmit","new","waiting"),t.AddSeconds(1));Equal("waiting",priority.Current(t.AddSeconds(1)));Equal("dsh",priority.CurrentClient);
   }
+  static LinkEvent C(string client,string evt,string session,string turn="1"){var e=E(evt,session,turn);e.client=client;return e;}
+  // 1.0.7 display rules: waiting > Done of the last 10 s > the earliest-started working turn > older Done.
+  static void PinnedAndDone(){
+   var t=new DateTime(2026,10,27);
+   // Done is shown ~10 s, then the display returns to the still-working session.
+   var d=new LinkState();d.Apply(C("dsh","UserPromptSubmit","a"),t);d.Apply(C("dsh","UserPromptSubmit","b"),t.AddSeconds(1));
+   Equal("working",d.Current(t.AddSeconds(2)));Equal("dsh:a",d.CurrentSession);
+   d.Apply(C("dsh","Stop","a"),t.AddSeconds(5));Equal("done",d.Current(t.AddSeconds(5)));Equal("dsh:a",d.CurrentSession);
+   d.Apply(C("dsh","PostToolUse","b"),t.AddSeconds(9));Equal("done",d.Current(t.AddSeconds(9))); // other work cannot hide it
+   Equal("done",d.Current(t.AddSeconds(14.9)));Equal("working",d.Current(t.AddSeconds(15)));Equal("dsh:b",d.CurrentSession);
+   d.Apply(C("dsh","Stop","b"),t.AddSeconds(20));Equal("done",d.Current(t.AddSeconds(31))); // nothing works: 30 s fallback
+   Equal("done",d.Current(t.AddSeconds(49)));Equal("idle",d.Current(t.AddSeconds(50)));Equal("",d.CurrentSession);
+   // A new turn of the same session ends its Done display at once (alone, and beside other work).
+   foreach(var client in new[]{"codex","claude","dsh"}){
+    var n=new LinkState();n.Apply(C(client,"UserPromptSubmit","s","1"),t);n.Apply(C(client,"Stop","s","1"),t.AddSeconds(3));
+    Equal("done",n.Current(t.AddSeconds(3)));
+    n.Apply(C(client,"UserPromptSubmit","s",client=="claude"?"":"2"),t.AddSeconds(4));Equal("working",n.Current(t.AddSeconds(4)));Equal(client,n.CurrentClient);
+   }
+   var nb=new LinkState();nb.Apply(C("claude","UserPromptSubmit","cc",""),t);nb.Apply(C("dsh","UserPromptSubmit","ds"),t.AddSeconds(1));
+   nb.Apply(C("dsh","Stop","ds"),t.AddSeconds(2));Equal("done",nb.Current(t.AddSeconds(2)));Equal("dsh",nb.CurrentClient);
+   nb.Apply(C("dsh","UserPromptSubmit","ds","2"),t.AddSeconds(3));Equal("working",nb.Current(t.AddSeconds(3)));Equal("claude",nb.CurrentClient);
+   // Waiting always preempts: over a fresh Done, over the pinned working session, and over older Done.
+   var w=new LinkState();w.Apply(C("codex","UserPromptSubmit","cx"),t);w.Apply(C("claude","UserPromptSubmit","cc",""),t.AddSeconds(1));
+   w.Apply(C("codex","Stop","cx"),t.AddSeconds(2));w.Apply(C("dsh","PermissionRequest","ds"),t.AddSeconds(3));
+   Equal("waiting",w.Current(t.AddSeconds(3)));Equal("dsh",w.CurrentClient);
+   w.Apply(C("dsh","PostToolUse","ds"),t.AddSeconds(4));Equal("done",w.Current(t.AddSeconds(4)));Equal("codex",w.CurrentClient); // back to the 10 s Done
+   Equal("working",w.Current(t.AddSeconds(12)));Equal("claude",w.CurrentClient); // cc started before ds
+   w.Apply(C("dsh","PermissionRequest","ds"),t.AddSeconds(13));Equal("waiting",w.Current(t.AddSeconds(13)));Equal("dsh",w.CurrentClient);
+   w.Apply(C("dsh","PostToolUse","ds"),t.AddSeconds(14));Equal("working",w.Current(t.AddSeconds(14)));Equal("claude",w.CurrentClient); // returns to the pinned one
+   // Many sessions: always the earliest start, through two minutes of interleaved tool events.
+   var m=new LinkState();string[] order={"codex:x","dsh:y","claude:z"};
+   m.Apply(C("codex","UserPromptSubmit","x"),t);m.Apply(C("dsh","UserPromptSubmit","y"),t.AddSeconds(5));m.Apply(C("claude","UserPromptSubmit","z",""),t.AddSeconds(9));
+   int flips=0;string last="";
+   for(int i=10;i<130;i++){
+    var who=order[i%3].Split(':');m.Apply(C(who[0],"PostToolUse",who[1],who[0]=="claude"?"":"1"),t.AddSeconds(i));
+    Equal("working",m.Current(t.AddSeconds(i)));if(m.CurrentSession!=last)flips++;last=m.CurrentSession;
+   }
+   Equal("1",flips.ToString());Equal("codex:x",m.CurrentSession);
+   // The pinned turn ends: its Done, then the next-earliest start (dsh:y), not the most recently active (claude:z).
+   m.Apply(C("claude","PostToolUse","z",""),t.AddSeconds(130));m.Apply(C("codex","Stop","x"),t.AddSeconds(131));
+   Equal("done",m.Current(t.AddSeconds(131)));Equal("codex",m.CurrentClient);
+   m.Apply(C("claude","PostToolUse","z",""),t.AddSeconds(140));Equal("working",m.Current(t.AddSeconds(141)));Equal("dsh:y",m.CurrentSession);
+   // SessionEnd / Interrupt of the pinned session hands over immediately (no Done for an aborted turn).
+   m.Apply(C("dsh","SessionEnd","y"),t.AddSeconds(142));Equal("working",m.Current(t.AddSeconds(142)));Equal("claude:z",m.CurrentSession);
+   m.Apply(C("codex","UserPromptSubmit","x","2"),t.AddSeconds(143));m.Apply(C("claude","Interrupt","z",""),t.AddSeconds(144));
+   Equal("working",m.Current(t.AddSeconds(144)));Equal("codex:x",m.CurrentSession);
+   // A silent pinned session expires after 30 minutes and the next one takes over.
+   var x=new LinkState();x.Apply(C("codex","UserPromptSubmit","old"),t);x.Apply(C("dsh","UserPromptSubmit","new"),t.AddSeconds(1));
+   for(int min=1;min<=31;min++)x.Apply(C("dsh","PostToolUse","new"),t.AddMinutes(min));
+   Equal("working",x.Current(t.AddMinutes(29)));Equal("codex:old",x.CurrentSession);
+   Equal("working",x.Current(t.AddMinutes(31)));Equal("dsh:new",x.CurrentSession);
+   // Claude sends empty turn ids: its start time is the UserPromptSubmit moment, a new prompt restarts it.
+   var c=new LinkState();c.Apply(C("claude","UserPromptSubmit","cc",""),t);c.Apply(C("codex","UserPromptSubmit","cx"),t.AddSeconds(1));
+   c.Apply(C("claude","PostToolUse","cc",""),t.AddSeconds(30));Equal("working",c.Current(t.AddSeconds(30)));Equal("claude",c.CurrentClient);
+   c.Apply(C("claude","UserPromptSubmit","cc",""),t.AddSeconds(40));Equal("working",c.Current(t.AddSeconds(40)));Equal("codex",c.CurrentClient);
+   // Claude Done keeps its 120 s fallback once the 10 s display is over and nothing works.
+   c.Apply(C("codex","Stop","cx"),t.AddSeconds(41));c.Apply(C("claude","Stop","cc",""),t.AddSeconds(42));
+   Equal("done",c.Current(t.AddSeconds(42)));Equal("claude",c.CurrentClient); // newest Done first
+   Equal("done",c.Current(t.AddSeconds(100)));Equal("claude",c.CurrentClient);Equal("idle",c.Current(t.AddSeconds(162)));
+   // Mixed three clients end to end, including waiting while the pinned one works.
+   var mix=new LinkState();
+   mix.Apply(C("dsh","UserPromptSubmit","d"),t);mix.Apply(C("claude","UserPromptSubmit","c",""),t.AddSeconds(2));mix.Apply(C("codex","UserPromptSubmit","x"),t.AddSeconds(4));
+   Equal("working",mix.Current(t.AddSeconds(5)));Equal("dsh",mix.CurrentClient);
+   mix.Apply(C("codex","PermissionRequest","x"),t.AddSeconds(6));Equal("waiting",mix.Current(t.AddSeconds(6)));Equal("codex",mix.CurrentClient);
+   mix.Apply(C("codex","PostToolUse","x"),t.AddSeconds(7));Equal("working",mix.Current(t.AddSeconds(7)));Equal("dsh",mix.CurrentClient);
+   mix.Apply(C("claude","Stop","c",""),t.AddSeconds(8));Equal("done",mix.Current(t.AddSeconds(8)));Equal("claude",mix.CurrentClient);
+   Equal("working",mix.Current(t.AddSeconds(18)));Equal("dsh",mix.CurrentClient);
+   mix.Apply(C("dsh","Stop","d"),t.AddSeconds(20));Equal("done",mix.Current(t.AddSeconds(20)));Equal("dsh",mix.CurrentClient);
+   Equal("working",mix.Current(t.AddSeconds(30)));Equal("codex",mix.CurrentClient);
+   mix.Apply(C("codex","Stop","x"),t.AddSeconds(31));Equal("done",mix.Current(t.AddSeconds(31)));Equal("codex",mix.CurrentClient);
+   Equal("done",mix.Current(t.AddSeconds(60)));Equal("codex",mix.CurrentClient);
+   Equal("done",mix.Current(t.AddSeconds(61)));Equal("claude",mix.CurrentClient); // Codex 30 s over, Claude keeps its 120 s
+   Equal("done",mix.Current(t.AddSeconds(127)));Equal("idle",mix.Current(t.AddSeconds(128)));
+   // Same-instant starts resolve deterministically, independent of insertion order.
+   var a1=new LinkState();a1.Apply(C("dsh","UserPromptSubmit","q"),t);a1.Apply(C("claude","UserPromptSubmit","q",""),t);
+   var a2=new LinkState();a2.Apply(C("claude","UserPromptSubmit","q",""),t);a2.Apply(C("dsh","UserPromptSubmit","q"),t);
+   a1.Current(t);a2.Current(t);Equal(a1.CurrentSession,a2.CurrentSession);
+  }
+  // GPU LCD restore/re-send rules, driven tick by tick like MainForm.TickLinks and the revert timer.
+  static void ScreenRestore(){
+   const string def="img2.savi";
+   Equal("dswork.savi",ScreenLink.Movie("working","dsh"));Equal("ccask.savi",ScreenLink.Movie("waiting","claude"));
+   Equal("cxdone.savi",ScreenLink.Movie("done","codex"));Equal(null,ScreenLink.Movie("idle","dsh"));
+   Equal("True",ScreenLink.NeedsApply("working","dsh","idle","codex","",def).ToString());      // state change
+   Equal("True",ScreenLink.NeedsApply("working","dsh","working","claude","ccwork.savi",def).ToString()); // client change
+   Equal("False",ScreenLink.NeedsApply("working","dsh","working","dsh","dswork.savi",def).ToString());
+   Equal("True",ScreenLink.NeedsApply("working","dsh","working","dsh",def,def).ToString());   // restored behind the link's back
+   Equal("False",ScreenLink.NeedsApply("working","dsh","working","dsh","other.savi",def).ToString()); // explicit external play stays
+   Equal("False",ScreenLink.NeedsApply("idle","dsh","idle","dsh",def,def).ToString());
+   Equal("False",ScreenLink.NeedsApply("idle","dsh","idle","codex","other.savi",def).ToString());
+   Equal("False",ScreenLink.NeedsApply("working","dsh","working","dsh",def,"").ToString());
+   Equal("False",ScreenLink.RevertToDefault("working").ToString());Equal("False",ScreenLink.RevertToDefault("waiting").ToString());
+   Equal("False",ScreenLink.RevertToDefault("done").ToString());Equal("True",ScreenLink.RevertToDefault("idle").ToString());
+   // Simulate 2 h of 1 s ticks: an external timed restore fires every 7 min and a stray "revert" lands every 11 min.
+   int resends;
+   Equal("0",ScreenDrift(true,out resends).ToString());if(resends==0)throw new Exception("stray revert was never exercised");count++;
+   // Negative control: the 1.0.6 rules (no re-send, unconditional timed restore) leave the screen out of step.
+   if(ScreenDrift(false,out resends)==0)throw new Exception("negative control did not reproduce the 1.0.6 drift");count++;
+  }
+  static int ScreenDrift(bool fixedRules,out int resends){
+   const string def="img2.savi";
+   var t=new DateTime(2026,10,27);var s=new LinkState();
+   string applied="idle",appliedClient="codex",playing=def;int wrong=0;resends=0;
+   for(int sec=0;sec<7200;sec++){
+    var now=t.AddSeconds(sec);
+    if(sec%600==0)s.Apply(C("dsh","UserPromptSubmit","a",sec.ToString()),now);
+    if(sec%600==300)s.Apply(C("dsh","Stop","a",(sec-300).ToString()),now);
+    if(sec%900==0)s.Apply(C("claude","UserPromptSubmit","b",""),now);
+    if(sec%900==700)s.Apply(C("claude","Stop","b",""),now);
+    if(sec%420==419){ // revert timer fires
+     if(!fixedRules || ScreenLink.RevertToDefault(s.Current(now)))playing=def; else applied="restore";
+    }
+    if(sec%660==659)playing=def; // e.g. a manual pipe "revert"; the next tick must take the screen back
+    string state=s.Current(now),client=s.CurrentClient;
+    bool apply=fixedRules ? ScreenLink.NeedsApply(state,client,applied,appliedClient,playing,def)
+     : state!=applied || client!=appliedClient && state!="idle";
+    if(apply){
+     if(state!="idle" && state==applied && client==appliedClient)resends++;
+     playing=state=="idle"?def:ScreenLink.Movie(state,client);applied=state;appliedClient=client;
+    }
+    if(playing!=(state=="idle"?def:ScreenLink.Movie(state,client)))wrong++;
+   }
+   return wrong;
+  }
+  static void NightParsing(){
+   string settings="default: Auto,label: Preview / LCD test,order: 0,property: previewState,type: combobox,value: Auto,values: Auto|Working|Waiting|Done|Idle,\n"+
+    "default: 55,label: 亮度,live: true,max: 100,min: 5,order: 0,property: intensity,step: 1,type: number,value: 100,";
+   Equal("",Convert.ToString(SignalProtocol.NightProperty(settings))); // old template: no property
+   foreach(var v in new[]{"true","1","True"})Equal("True",Convert.ToString(SignalProtocol.NightProperty(settings+"\ndefault: 0,label: Night blackout (set by GpuLcd),order: 0,property: nightMode,type: boolean,value: "+v+",")));
+   foreach(var v in new[]{"false","0"})Equal("False",Convert.ToString(SignalProtocol.NightProperty("default: 0,label: Night,property: nightMode,type: boolean,value: "+v+",\n"+settings)));
+   Equal("",Convert.ToString(SignalProtocol.NightProperty("property: nightMode,type: boolean,value: maybe,")));
+   Equal("",Convert.ToString(SignalProtocol.NightProperty("property: nightModeX,value: true,")));
+   Equal("",Convert.ToString(SignalProtocol.NightProperty(null)));
+   Equal("0",SignalProtocol.LatestBoot("CodexLCD>: GpuLcdState=working;seq=3;client=dsh [51:14]").ToString());
+   Equal("1793768599999",SignalProtocol.LatestBoot("CodexLCD>: GpuLcdBoot=1793768599999;night=1 [72:2]\nCodexLCD>: GpuLcdBlackout=on;ts=1\nCodexLCD>: GpuLcdBoot=1793768500000;night=0 [72:2]").ToString());
+   Equal("0",SignalProtocol.LatestBoot(null).ToString());
+  }
   static void Run(){
    var s=new LinkState();var t=new DateTime(2026,10,7);
    Equal("idle",s.Current(t));
@@ -141,8 +279,9 @@ namespace GpuLcd {
    s.Apply(E("PermissionRequest","a"),t);Equal("waiting",s.Current(t));
    s.Apply(E("UserPromptSubmit","b"),t);Equal("waiting",s.Current(t));
    s.Apply(E("PostToolUse","a"),t);Equal("working",s.Current(t));
-   s.Apply(E("Stop","a"),t);Equal("working",s.Current(t));
-   s.Apply(E("PreToolUse","a"),t);Equal("working",s.Current(t)); // Closed A must not resurrect.
+   // 1.0.7: a just-finished turn is shown for 10 s even while B still works.
+   s.Apply(E("Stop","a"),t);Equal("done",s.Current(t));
+   s.Apply(E("PreToolUse","a"),t);Equal("done",s.Current(t)); // Closed A must not resurrect (it would read working).
    s.Apply(E("Stop","b"),t);Equal("done",s.Current(t));
    Equal("done",s.Current(t.AddSeconds(29)));Equal("idle",s.Current(t.AddSeconds(30)));
    s.Apply(E("UserPromptSubmit","a","2"),t.AddSeconds(40));
@@ -169,7 +308,7 @@ namespace GpuLcd {
    s.Clear();
    var ce=E("UserPromptSubmit","same");ce.client="claude";s.Apply(ce,t);
    s.Apply(E("UserPromptSubmit","same"),t.AddSeconds(1));
-   Equal("working",s.Current(t.AddSeconds(1)));Equal("codex",s.CurrentClient);
+   Equal("working",s.Current(t.AddSeconds(1)));Equal("claude",s.CurrentClient); // 1.0.7: the earliest start is shown
    var cw=E("PermissionRequest","same");cw.client="claude";s.Apply(cw,t.AddSeconds(2));
    Equal("waiting",s.Current(t.AddSeconds(2)));Equal("claude",s.CurrentClient);
    s.ClearClient("claude");Equal("working",s.Current(t.AddSeconds(3)));
@@ -184,13 +323,17 @@ namespace GpuLcd {
    h.Apply(CE("PostToolUse","cc","claude"),t.AddSeconds(3));h.Apply(CE("PostToolUse","cx","codex"),t.AddSeconds(5));
    h.Current(t.AddSeconds(5));Equal("claude",h.CurrentClient);
    h.Current(t.AddSeconds(14));Equal("claude",h.CurrentClient);
-   h.Current(t.AddSeconds(16));Equal("codex",h.CurrentClient); // hold over: the most recent one shows
-   h.Apply(CE("PostToolUse","cc","claude"),t.AddSeconds(17));h.Current(t.AddSeconds(17));Equal("codex",h.CurrentClient);
+   h.Current(t.AddSeconds(16));Equal("claude",h.CurrentClient); // 1.0.7: no 15 s flip, the earliest start stays
+   h.Apply(CE("PostToolUse","cc","claude"),t.AddSeconds(17));h.Current(t.AddSeconds(17));Equal("claude",h.CurrentClient);
    // A more urgent state is never held back.
    h.Apply(CE("PermissionRequest","cc","claude"),t.AddSeconds(18));Equal("waiting",h.Current(t.AddSeconds(18)));Equal("claude",h.CurrentClient);
-   // The held client leaving the state lets the other one show at once.
+   // The pinned turn ending shows its Done for 10 s, then the next working session.
    h.Apply(CE("PostToolUse","cc","claude"),t.AddSeconds(19));h.Current(t.AddSeconds(19));Equal("claude",h.CurrentClient);
-   h.Apply(CE("Stop","cc","claude"),t.AddSeconds(20));Equal("working",h.Current(t.AddSeconds(20)));Equal("codex",h.CurrentClient);
+   h.Apply(CE("Stop","cc","claude"),t.AddSeconds(20));Equal("done",h.Current(t.AddSeconds(20)));Equal("claude",h.CurrentClient);
+   Equal("done",h.Current(t.AddSeconds(29)));Equal("working",h.Current(t.AddSeconds(30)));Equal("codex",h.CurrentClient);
+   PinnedAndDone();
+   ScreenRestore();
+   NightParsing();
    Console.WriteLine(count+" state-machine assertions passed.");
   }
  }

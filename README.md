@@ -1,6 +1,6 @@
 # igame-vulcan-lcd-tool
 
-Windows 上的七彩虹 iGame 火神 LCD 3.0 侧屏控制工具：C# / WinForms 宿主 + Vue 3 / TypeScript / WebView2 界面。1.0.6 安装版和便携版附带 LCD 厂商库及转换工具，无需另装 iGameCenter。源码开发环境仍可回退到本机安装的厂商库。
+Windows 上的七彩虹 iGame 火神 LCD 3.0 侧屏控制工具：C# / WinForms 宿主 + Vue 3 / TypeScript / WebView2 界面。1.0.7 安装版和便携版附带 LCD 厂商库及转换工具，无需另装 iGameCenter。源码开发环境仍可回退到本机安装的厂商库。
 
 本目录为 GpuLcd 1.0.5 + DSH 插件 0.1.1 发布产物，包含 Codex、Claude Code、DeepSeek Harness 和 SignalRGB 联动修复。仅完成离线验证；不表示桌面已安装、生效或物理上屏。旧版本附件保持不变，不能视为已含本次修复。
 
@@ -8,8 +8,8 @@ Windows 上的七彩虹 iGame 火神 LCD 3.0 侧屏控制工具：C# / WinForms 
 
 在本私有仓库的 [Releases](https://github.com/zhehaosun717/igame-vulcan-lcd-tool/releases/latest) 下载：
 
-- `GpuLcd-Setup-1.0.6.exe`：每用户安装版。
-- `GpuLcd-1.0.6-portable.zip`：完整解压后运行其中的 `GpuLcd/GpuLcd.exe`。
+- `GpuLcd-Setup-1.0.7.exe`：每用户安装版。
+- `GpuLcd-1.0.7-portable.zip`：完整解压后运行其中的 `GpuLcd/GpuLcd.exe`。
 - `dsh-gpulcd-status-0.1.1.zip`：独立插件，包含运行库、manifest、bundle patch、说明、契约记录与许可证。
 - `SHA256SUMS.txt`：上述三个最终文件的 SHA-256。
 
@@ -64,7 +64,17 @@ cd ..
 
 `integration/Hook.cs` 编译为 `GpuLcdHook.exe`。参考 `integration/hooks.example.json` 配置 Claude Code；Codex 示例为 `integration/codex-hooks.example.json`。替换示例安装路径，并将事件项合并到已有配置，避免覆盖其他钩子。动画上传后分别命名为 `ccwork/ccask/ccdone.savi`、`cxwork/cxask/cxdone.savi` 和 `dswork/dsask/dsdone.savi`。
 
-DeepSeek Harness：不是钩子，而是一个 DSH 插件（`dsh-plugin/` 目录，随安装包和便携包附带）。它把 DSH 的会话状态翻译成同一套事件写进事件管道，client 为 `dsh`，所以不用另配钩子。部署说明见 [插件 README](dsh-plugin/README.md)。**插件 0.1.1 必须配套 GpuLcd >=1.0.5**；原子 `state=waiting` 恢复不适用于旧 1.0.4。旧插件 0.1.0 有中间件截断工具链的缺陷，不再建议使用。仅实际离线验证 DSH **0.2.1-rc.2**；元数据下限收紧为 `>=0.2.1-rc.2`，不再宣称 `>=0.1.7` 普遍兼容，未来版本仍需重新验证契约。Node.js 运行与开发下限保持 **24**。屏上用 `dswork/dsask/dsdone.savi` 三张动画，配色是深蓝 / 金黄 / 青绿。包内附带 `anims/dswork.gif`、`dsask.gif`、`dsdone.gif`；SAVI 转换后的实际上传须在用户后续授权的受控阶段完成，本轮不上传。有了它，Claude Code、Codex、DeepSeek Harness 三边可以同时驱动同一块屏幕，谁在忙就显示谁。
+DeepSeek Harness：不是钩子，而是一个 DSH 插件（`dsh-plugin/` 目录，随安装包和便携包附带）。它把 DSH 的会话状态翻译成同一套事件写进事件管道，client 为 `dsh`，所以不用另配钩子。部署说明见 [插件 README](dsh-plugin/README.md)。**插件 0.1.1 必须配套 GpuLcd >=1.0.5**；原子 `state=waiting` 恢复不适用于旧 1.0.4。旧插件 0.1.0 有中间件截断工具链的缺陷，不再建议使用。仅实际离线验证 DSH **0.2.1-rc.2**；元数据下限收紧为 `>=0.2.1-rc.2`，不再宣称 `>=0.1.7` 普遍兼容，未来版本仍需重新验证契约。Node.js 运行与开发下限保持 **24**。屏上用 `dswork/dsask/dsdone.savi` 三张动画，配色是深蓝 / 紫 / 碧绿（见下方 9 色表）。包内附带 `anims/dswork.gif`、`dsask.gif`、`dsdone.gif`；SAVI 转换后的实际上传须在用户后续授权的受控阶段完成，本轮不上传。有了它，Claude Code、Codex、DeepSeek Harness 三边可以同时驱动同一块屏幕，谁在忙就显示谁。
+
+三路（SignalRGB 灯效、Dot Matrix Studio 点阵屏、联动页说明）共用一套 9 色，每个品牌的每个状态都能分开：
+
+| 品牌 | 工作中 | 等待确认 | 本轮完成 |
+| --- | --- | --- | --- |
+| Claude Code | `#E8622C` 橙 | `#FFD21F` 金黄 | `#5BD44A` 草绿 |
+| Codex | `#00C8F0` 天青 | `#FF3DA8` 玫红 | `#C6F01E` 黄绿 |
+| DeepSeek Harness | `#4D6BFE` 深蓝 | `#A24DFF` 紫 | `#10D9A0` 碧绿 |
+
+灯光节奏三家一致：工作缓慢流动（横扫光带用该品牌工作色），等待较快呼吸，完成约 1 秒渐亮后保持，不再闪烁。空闲彩虹、熄灯与唤醒不变。手动预览（SignalRGB 里的 Preview）没有来源，按 Codex 这组颜色显示。
 
 点阵屏：联动页勾选「同步到 Dot Matrix Studio 点阵屏」（默认开）。工具从 `%APPDATA%\Dot Matrix Studio\agent-api.json` 读取本机 API 端口和令牌，状态变化时 POST 到 `/api/scene?source=hook`，每 15 秒核对一次屏上画面，Dot Matrix Studio 重启后自动补发；只走 127.0.0.1，不碰显卡屏串口。用了这项同步后，Dot Matrix Studio 自带的状态钩子就不要再挂在助手配置里，否则两边会抢屏。
 

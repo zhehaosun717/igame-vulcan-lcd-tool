@@ -62,10 +62,10 @@ node test/typecheck.mjs
 
 详细契约来源与先失败后通过证据见 [CONTRACTS.md](./CONTRACTS.md)。lib 是发布入口，必须与 src 同步；0.1.2 复用已验收、未改动的冻结生产源码与 lib，当前发布包仅完成离线验证，未在真实 profile 安装或启用。安装/便携包附带三张 ds*.gif；SAVI 需用户后续另行授权、受控上传，本轮不执行。
 
-## 配色（未变更）
+## 配色（GpuLcd 1.0.7 起，显卡屏、SignalRGB、点阵屏三处共用）
 
 | 状态 | DSH | Claude Code | Codex |
 | --- | --- | --- | --- |
-| 工作中 | #4D6BFE 深蓝 | #D97757 陶橙 | #3C82FF 蓝 |
-| 等待用户 | #FF9F45 金黄 | #F0B43C 琥珀 | #B478FF 紫 |
-| 完成 | #2ED3B7 青绿 | #78C878 草绿 | #3CDCDC 青 |
+| 工作中 | #4D6BFE 深蓝 | #E8622C 橙 | #00C8F0 天青 |
+| 等待用户 | #A24DFF 紫 | #FFD21F 金黄 | #FF3DA8 玫红 |
+| 完成 | #10D9A0 碧绿 | #5BD44A 草绿 | #C6F01E 黄绿 |
