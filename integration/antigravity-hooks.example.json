@@ -1,0 +1,42 @@
+{
+  "gpulcd-status": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "C:\\WINDOWS\\System32\\cmd.exe /d /v:off /c \"if exist C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe (C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe antigravity PreInvocation 2>nul || echo {}) else (echo {})\"",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\WINDOWS\\System32\\cmd.exe /d /v:off /c \"if exist C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe (C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe antigravity PreToolUse 2>nul || exit /b 0)\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ask_question|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "C:\\WINDOWS\\System32\\cmd.exe /d /v:off /c \"if exist C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe (C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe antigravity PostToolUse 2>nul || echo {}) else (echo {})\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "C:\\WINDOWS\\System32\\cmd.exe /d /v:off /c \"if exist C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe (C:\\path\\to\\igame-vulcan-lcd-tool\\integration\\GpuLcdHook.exe antigravity Stop 2>nul || echo {}) else (echo {})\"",
+        "timeout": 5
+      }
+    ]
+  }
+}

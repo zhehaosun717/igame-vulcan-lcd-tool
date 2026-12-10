@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace GpuLcd {
     // Pure mapping from the merged assistant state to a Dot Matrix Studio scene: no I/O.
-    // The panel tells the assistants apart by colour alone (no text label). One shared 9-colour table (the same
+    // The panel tells the assistants apart by colour alone (no text label). One shared 12-colour table (the same
     // values as the SignalRGB template's PALETTE): every brand and state has its own colour.
     public static class DotMatrixScene {
         // Claude Code: orange working, golden waiting, grass-green done.
@@ -17,6 +17,10 @@ namespace GpuLcd {
         // DeepSeek Harness: deep blue working, purple waiting, jade done.
         static readonly Dictionary<string, string> DshColors = new Dictionary<string, string> {
             { "working", "#4D6BFE" }, { "waiting", "#A24DFF" }, { "done", "#10D9A0" }
+        };
+        // Antigravity: nebula violet working, coral red waiting, starlight ice-blue done.
+        static readonly Dictionary<string, string> AntigravityColors = new Dictionary<string, string> {
+            { "working", "#D946EF" }, { "waiting", "#FF5252" }, { "done", "#8ED0FF" }
         };
 
         // Identifies what is on the panel, so a scene is only sent when it changes.
@@ -32,7 +36,7 @@ namespace GpuLcd {
                 { "kind", "pixels" }, { "frames", new[] { new string[0] } }, { "palette", new Dictionary<string, string>() }
             };
             if (!IsActive(state)) return new Dictionary<string, object> { { "kind", "status" }, { "status", "idle" } };
-            var colors = client == "claude" ? ClaudeColors : client == "dsh" ? DshColors : CodexColors;
+            var colors = client == "claude" ? ClaudeColors : client == "dsh" ? DshColors : client == "antigravity" ? AntigravityColors : CodexColors;
             return new Dictionary<string, object> { { "kind", "status" }, { "status", state }, { "color", colors[state] } };
         }
 
@@ -56,7 +60,7 @@ namespace GpuLcd {
             return list != null && list.Length == 1 && list[0] is object[] && ((object[])list[0]).Length == 0;
         }
 
-        static string ClientKey(string client) { return client == "claude" ? "claude" : client == "dsh" ? "dsh" : "codex"; }
+        static string ClientKey(string client) { return client == "claude" ? "claude" : client == "dsh" ? "dsh" : client == "antigravity" ? "antigravity" : "codex"; }
         static bool IsActive(string state) { return state == "working" || state == "waiting" || state == "done"; }
     }
 }

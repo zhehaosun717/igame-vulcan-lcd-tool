@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { bridge } from '../bridge'
 import { mergeLinks } from '../bridge/links'
-import type { LinkDemoState, LinksInfo, SetLinksArgs } from '../bridge/types'
+import type { LinkClient, LinkDemoState, LinksInfo, SetLinksArgs } from '../bridge/types'
 import { useDeviceStore } from '../stores/device'
 import LinksStatusCard from '../components/LinksStatusCard.vue'
 import PageHead from '../components/PageHead.vue'
@@ -18,11 +18,19 @@ const info = ref<LinksInfo | null>(null)
 const codexOn = ref(false)
 const claudeOn = ref(false)
 const dshOn = ref(false)
+const antigravityOn = ref(false)
 const signalOn = ref(false)
 const dotMatrixOn = ref(false)
 const idleOffset = ref(0)
 const idleRate = ref(100)
 
+const demoClient = ref<LinkClient>('codex')
+const demoClients: Array<{ label: string; name: string; value: LinkClient }> = [
+  { label: 'Codex（天青 / 玫红 / 黄绿）', name: 'Codex', value: 'codex' },
+  { label: 'Claude Code（橙 / 金黄 / 草绿）', name: 'Claude Code', value: 'claude' },
+  { label: 'DeepSeek Harness（深蓝 / 紫 / 碧绿）', name: 'DeepSeek Harness', value: 'dsh' },
+  { label: 'Antigravity（星云紫 / 珊瑚红 / 星光冰蓝）', name: 'Antigravity', value: 'antigravity' }
+]
 const syncBusy = ref(false)
 const demoBusy = ref(false)
 
@@ -107,6 +115,7 @@ function apply(next: LinksInfo): void {
   codexOn.value = next.codex
   claudeOn.value = next.claude
   dshOn.value = next.dsh === true
+  antigravityOn.value = next.antigravity === true
   signalOn.value = next.signal
   dotMatrixOn.value = next.dotMatrix
   if (numbersTimer === null) {
@@ -200,9 +209,10 @@ async function runDemo(state: LinkDemoState, label: string): Promise<void> {
   if (actionsDisabled.value) return
   demoBusy.value = true
   try {
-    await bridge.call('linkDemo', { state })
+    await bridge.call('linkDemo', state === 'idle' ? { state } : { state, client: demoClient.value })
+    const brand = demoClients.find((item) => item.value === demoClient.value)?.name ?? 'Codex'
     toast.add({
-      title: `已触发：${label}`,
+      title: state === 'idle' ? `已触发：${label}` : `已触发：${brand} · ${label}`,
       description: '约 8 秒后自动恢复默认动画。',
       color: 'success'
     })
@@ -231,6 +241,11 @@ watch(claudeOn, () => {
 watch(dshOn, () => {
   if (syncing) return
   writeLinks({ dsh: dshOn.value })
+})
+
+watch(antigravityOn, () => {
+  if (syncing) return
+  writeLinks({ antigravity: antigravityOn.value })
 })
 
 watch(signalOn, () => {
@@ -274,7 +289,7 @@ onUnmounted(() => {
   <div class="page">
     <PageHead
       title="联动"
-      hint="接收 Codex 与 Claude Code 的任务事件，驱动屏幕动画，并可同步到 SignalRGB 灯光和点阵屏。"
+      hint="接收 Codex、Claude Code、DeepSeek Harness 与 Antigravity 的任务事件，驱动屏幕动画，并可同步到 SignalRGB 灯光和点阵屏。"
     />
 
     <Notice
@@ -286,7 +301,7 @@ onUnmounted(() => {
 
     <Plate title="灯效说明">
       <p class="prose">
-        Codex：天青工作 / 玫红等待 / 黄绿完成。Claude Code：橙色工作 / 金黄等待 / 草绿完成。DeepSeek Harness：深蓝工作 / 紫色等待 / 碧绿完成。灯光节奏三家一致：工作缓慢流动、等待较快呼吸、完成渐亮后保持。Codex 和 DeepSeek Harness 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。
+        Codex：天青工作 / 玫红等待 / 黄绿完成。Claude Code：橙色工作 / 金黄等待 / 草绿完成。DeepSeek Harness：深蓝工作 / 紫色等待 / 碧绿完成。Antigravity：星云紫工作 / 珊瑚红等待 / 星光冰蓝完成。灯光节奏四家一致：工作缓慢流动、等待较快呼吸、完成渐亮后保持。Codex、DeepSeek Harness 和 Antigravity 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。
       </p>
     </Plate>
 
@@ -314,6 +329,14 @@ onUnmounted(() => {
             <p class="row-help">DeepSeek Harness 的工作 / 等待 / 完成事件会触发对应动画（需安装 dsh-plugin）。</p>
           </div>
           <Rocker v-model="dshOn" />
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <p class="row-label">接收 Antigravity 任务事件</p>
+            <p class="row-help">Antigravity / Antigravity IDE / CLI 的工作 / 等待 / 完成事件会触发对应动画。</p>
+          </div>
+          <Rocker v-model="antigravityOn" />
         </div>
 
         <div class="row">
@@ -384,6 +407,20 @@ onUnmounted(() => {
         >
           重播默认动画并对齐（预览 30 秒）
         </UButton>
+
+        <div class="field">
+          <div class="field-body">
+            <label class="field-label" for="demo-client">预览客户端</label>
+            <p class="field-help">选择下方测试按钮预览的助手动画与配色。</p>
+          </div>
+          <USelect
+            id="demo-client"
+            v-model="demoClient"
+            :items="demoClients"
+            value-key="value"
+            class="w-64"
+          />
+        </div>
 
         <div class="tests">
           <UButton

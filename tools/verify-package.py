@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.0.7'
+VERSION = '1.0.8'
 PLUGIN_VERSION = '0.1.2'
 DSH_FLOOR = '>=0.2.1-rc.2'
 CSC = Path(r'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe')
@@ -120,16 +120,19 @@ def main():
     bundled = {name[len('dsh-plugin/'):]: data for name, data in portable.items() if name.startswith('dsh-plugin/')}
     require(bundled == standalone, 'Standalone and bundled plugin differ')
     print(f'PASS plugin {PLUGIN_VERSION}: {len(standalone)} files identical to source and portable (including LICENSE/CONTRACTS)', flush=True)
-    # All nine state animations, byte-identical to the sources: Claude/DSH in anims/, Codex in integration/anims/.
-    for relative in [f'anims/{p}{s}.gif' for p in ('cc', 'ds') for s in ('work', 'ask', 'done')] + \
+    # All twelve state animations, byte-identical to the sources: Claude/DSH/Antigravity in anims/, Codex in integration/anims/.
+    for relative in [f'anims/{p}{s}.gif' for p in ('cc', 'ds', 'ag') for s in ('work', 'ask', 'done')] + \
                     [f'integration/anims/cx{s}.gif' for s in ('work', 'ask', 'done')]:
         require(relative in portable, f'State animation missing from package: {relative}')
         require(portable[relative] == (ROOT / relative).read_bytes(), f'State animation mismatch: {relative}')
         require(portable[relative][:6] in (b'GIF87a', b'GIF89a'), f'Not a GIF: {relative}')
+    agy_example = 'integration/antigravity-hooks.example.json'
+    require(agy_example in portable, 'Antigravity example hooks missing')
+    read_json(portable[agy_example])
     template = 'integration/CodexLCD.template.html'
     require(portable[template] == (ROOT / template).read_bytes(), 'Lighting template differs from accepted source')
-    require(b'(claude|codex|dsh)@' in portable[template] and b';client=' in portable[template], 'DSH source/receipt template absent')
-    print('PASS nine state GIFs (Claude / Codex / DSH) and source-aware lighting template', flush=True)
+    require(b'(claude|codex|dsh|antigravity)@' in portable[template] and b';client=' in portable[template], 'Brand source/receipt template absent')
+    print('PASS twelve state GIFs (Claude / Codex / DSH / Antigravity) and source-aware lighting template', flush=True)
 
     with tempfile.TemporaryDirectory(prefix='GpuLcd-package-') as temp:
         temp = Path(temp)

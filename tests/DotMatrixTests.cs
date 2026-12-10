@@ -63,10 +63,19 @@ namespace GpuLcd {
             Equal("#4D6BFE", DotMatrixScene.For("working", "dsh", false)["color"], "deepseek working blue");
             Equal("#A24DFF", DotMatrixScene.For("waiting", "dsh", false)["color"], "deepseek waiting purple");
             Equal("#10D9A0", DotMatrixScene.For("done", "dsh", false)["color"], "deepseek done jade");
-            foreach (var state in new[] { "working", "waiting", "done" })
+            Equal("working/antigravity", DotMatrixScene.Key("working", "antigravity", false), "antigravity key");
+            Equal("#D946EF", DotMatrixScene.For("working", "antigravity", false)["color"], "antigravity working violet");
+            Equal("#FF5252", DotMatrixScene.For("waiting", "antigravity", false)["color"], "antigravity waiting coral");
+            Equal("#8ED0FF", DotMatrixScene.For("done", "antigravity", false)["color"], "antigravity done starlight ice-blue");
+            foreach (var state in new[] { "working", "waiting", "done" }) {
                 True(Json(DotMatrixScene.For(state, "dsh", false)) != Json(DotMatrixScene.For(state, "codex", false))
                     && Json(DotMatrixScene.For(state, "dsh", false)) != Json(DotMatrixScene.For(state, "claude", false)),
                     "deepseek differs from both assistants when " + state);
+                True(Json(DotMatrixScene.For(state, "antigravity", false)) != Json(DotMatrixScene.For(state, "codex", false))
+                    && Json(DotMatrixScene.For(state, "antigravity", false)) != Json(DotMatrixScene.For(state, "claude", false))
+                    && Json(DotMatrixScene.For(state, "antigravity", false)) != Json(DotMatrixScene.For(state, "dsh", false)),
+                    "antigravity differs from all other assistants when " + state);
+            }
 
             // Scenes: JSON the panel's validator accepts (no nulls).
             Equal("{\"kind\":\"pixels\",\"frames\":[[]],\"palette\":{}}", Json(DotMatrixScene.For("working", "claude", true)), "night blanks the panel");
@@ -79,11 +88,11 @@ namespace GpuLcd {
                 True(Json(DotMatrixScene.For(state, "claude", false)) != Json(DotMatrixScene.For(state, "codex", false)), "assistants differ when " + state);
             Equal("#E8622C", DotMatrixScene.For("working", "claude", false)["color"], "claude working orange");
             Equal("#5BD44A", DotMatrixScene.For("done", "claude", false)["color"], "claude done grass green");
-            // 1.0.7: all nine brand/state colours are distinct.
-            var nine = new HashSet<string>();
-            foreach (var client in new[] { "codex", "claude", "dsh" })
-                foreach (var state in new[] { "working", "waiting", "done" }) nine.Add(Convert.ToString(DotMatrixScene.For(state, client, false)["color"]));
-            Equal(9, nine.Count, "nine distinct colours");
+            // 1.0.8: all twelve brand/state colours are distinct.
+            var twelve = new HashSet<string>();
+            foreach (var client in new[] { "codex", "claude", "dsh", "antigravity" })
+                foreach (var state in new[] { "working", "waiting", "done" }) twelve.Add(Convert.ToString(DotMatrixScene.For(state, client, false)["color"]));
+            Equal(12, twelve.Count, "twelve distinct colours");
             foreach (var state in new[] { "idle", "working", "waiting", "done" })
                 foreach (var client in new[] { "codex", "claude" })
                     True(!Json(DotMatrixScene.For(state, client, false)).Contains("null"), "no nulls for " + state + "/" + client);

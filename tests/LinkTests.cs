@@ -272,6 +272,55 @@ namespace GpuLcd {
    Equal("1793768599999",SignalProtocol.LatestBoot("CodexLCD>: GpuLcdBoot=1793768599999;night=1 [72:2]\nCodexLCD>: GpuLcdBlackout=on;ts=1\nCodexLCD>: GpuLcdBoot=1793768500000;night=0 [72:2]").ToString());
    Equal("0",SignalProtocol.LatestBoot(null).ToString());
   }
+  static void Antigravity(){
+   var t=new DateTime(2026,12,9);
+   Equal("UserPromptSubmit",LinkState.AntigravityEventName("PreInvocation",0,"",false,""));
+   Equal("PostToolUse",LinkState.AntigravityEventName("PreInvocation",2,"",false,""));
+   Equal("PermissionRequest",LinkState.AntigravityEventName("PreToolUse",0,"ask_question",false,""));
+   Equal("PermissionRequest",LinkState.AntigravityEventName("PreToolUse",0,"notify_user",false,""));
+   Equal("PermissionRequest",LinkState.AntigravityEventName("PreToolUse",0,"request_user_input",false,""));
+   Equal("PermissionRequest",LinkState.AntigravityEventName("PreToolUse",0,"write_file",true,""));
+   Equal("PermissionRequest",LinkState.AntigravityEventName("PreToolUse",0,"edit_file",true,""));
+   Equal("",LinkState.AntigravityEventName("PreToolUse",0,"write_file",false,""));
+   Equal("",LinkState.AntigravityEventName("PreToolUse",0,"read_file",false,""));
+   Equal("PostToolUse",LinkState.AntigravityEventName("PostToolUse",1,"ask_question",false,""));
+   Equal("Stop",LinkState.AntigravityEventName("Stop",1,"",false,"NO_TOOL_CALL"));
+   Equal("Interrupt",LinkState.AntigravityEventName("Stop",1,"",false,"USER_CANCELED"));
+   Equal("",LinkState.AntigravityEventName("SessionStart",0,"",false,""));
+   Equal("True",LinkState.KnownClient("antigravity").ToString());
+   Equal("codex",LinkState.ResolveDemoClient(null));
+   Equal("codex",LinkState.ResolveDemoClient(""));
+   Equal("codex",LinkState.ResolveDemoClient("codex"));
+   Equal("claude",LinkState.ResolveDemoClient("claude"));
+   Equal("dsh",LinkState.ResolveDemoClient("dsh"));
+   Equal("antigravity",LinkState.ResolveDemoClient("antigravity"));
+   Equal(null,LinkState.ResolveDemoClient("Antigravity"));
+   Equal(null,LinkState.ResolveDemoClient("unknown"));
+   Equal("False",LinkState.ClientEnabled("antigravity",true,true,true,false).ToString());
+   Equal("True",LinkState.ClientEnabled("antigravity",false,false,false,true).ToString());
+   Equal("agwork.savi",ScreenLink.Movie("working","antigravity"));
+   Equal("agask.savi",ScreenLink.Movie("waiting","antigravity"));
+   Equal("agdone.savi",ScreenLink.Movie("done","antigravity"));
+   Equal(null,ScreenLink.Movie("idle","antigravity"));
+   var ag=new LinkState();
+   ag.Apply(new LinkEvent{client="antigravity",session_id="conv-1",hook_event_name="UserPromptSubmit"},t);
+   Equal("working",ag.Current(t));Equal("antigravity",ag.CurrentClient);
+   ag.Apply(new LinkEvent{client="antigravity",session_id="conv-1",hook_event_name="PermissionRequest"},t.AddSeconds(1));
+   Equal("waiting",ag.Current(t.AddSeconds(1)));Equal("antigravity",ag.CurrentClient);
+   ag.Apply(new LinkEvent{client="antigravity",session_id="conv-1",hook_event_name="PostToolUse"},t.AddSeconds(2));
+   Equal("working",ag.Current(t.AddSeconds(2)));
+   ag.Apply(new LinkEvent{client="antigravity",session_id="conv-1",hook_event_name="Stop"},t.AddSeconds(3));
+   Equal("done",ag.Current(t.AddSeconds(20)));Equal("idle",ag.Current(t.AddSeconds(34)));
+   ag.Apply(new LinkEvent{client="antigravity",session_id="conv-2",hook_event_name="UserPromptSubmit"},t.AddSeconds(40));
+   ag.Apply(new LinkEvent{client="antigravity",session_id="conv-2",hook_event_name="Interrupt"},t.AddSeconds(41));
+   Equal("idle",ag.Current(t.AddSeconds(41)));
+   foreach(var st in new[]{"working","waiting","done"}){
+    Equal("antigravity@"+st,SignalProtocol.TaskEvent(st,"antigravity"));
+    string marker,sn,src;
+    Equal("True",SignalProtocol.LatestAck("GpuLcdState="+st+";seq=9;client=antigravity",out marker,out sn,out src).ToString());
+    Equal("antigravity",src);Equal(st,sn);
+   }
+  }
   static void Run(){
    var s=new LinkState();var t=new DateTime(2026,10,7);
    Equal("idle",s.Current(t));
@@ -334,6 +383,7 @@ namespace GpuLcd {
    PinnedAndDone();
    ScreenRestore();
    NightParsing();
+   Antigravity();
    Console.WriteLine(count+" state-machine assertions passed.");
   }
  }

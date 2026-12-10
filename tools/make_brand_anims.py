@@ -1,13 +1,14 @@
-"""最终 9 张状态动画（480x128 GIF）：Claude / Codex / DeepSeek Harness × 工作中 / 等待确认 / 本轮完成。
+"""最终 12 张状态动画（480x128 GIF）：Claude / Codex / DeepSeek Harness / Antigravity × 工作中 / 等待确认 / 本轮完成。
 
-三路统一 9 色（显卡屏、SignalRGB、点阵屏共用）：
+四路统一 12 色（显卡屏、SignalRGB、点阵屏共用）：
   Claude Code       工作 #E8622C  等待 #FFD21F  完成 #5BD44A   （沿用 make_claude_anims.py 的设计，只换颜色）
   Codex             工作 #00C8F0  等待 #FF3DA8  完成 #C6F01E   （扫描线：</> 图标 + 光束 + 底部进度条）
   DeepSeek Harness  工作 #4D6BFE  等待 #A24DFF  完成 #10D9A0   （鲸鱼浮在三层波浪上）
+  Antigravity       工作 #D946EF  等待 #FF5252  完成 #8ED0FF   （8 切面棱彩四芒星 + 反重力轨道，边框/灯光/点阵保留统一主色）
 
 用法：
   python tools/make_brand_anims.py [--check FFMPEG] [--old OLD_DIR]
-    生成 anims/{cc,ds}{work,ask,done}.gif、integration/anims/cx{work,ask,done}.gif
+    生成 anims/{cc,ds,ag}{work,ask,done}.gif、integration/anims/cx{work,ask,done}.gif
     和 anim-candidates/final-overview.png。
     --check：用屏幕转换链同款 ffmpeg 滤镜在 %TEMP% 重编码，逐帧对比色差（不上传、不连屏幕）。
     --old：旧版动画目录，用来在总览图左侧放旧版帧（默认是 1.0.7 之前的备份目录）。
@@ -44,8 +45,9 @@ COLORS = {
     "cc": {"work": "#E8622C", "ask": "#FFD21F", "done": "#5BD44A"},
     "cx": {"work": "#00C8F0", "ask": "#FF3DA8", "done": "#C6F01E"},
     "ds": {"work": "#4D6BFE", "ask": "#A24DFF", "done": "#10D9A0"},
+    "ag": {"work": "#D946EF", "ask": "#FF5252", "done": "#8ED0FF"},
 }
-BRAND = {"cc": "Claude Code", "cx": "Codex", "ds": "DeepSeek Harness"}
+BRAND = {"cc": "Claude Code", "cx": "Codex", "ds": "DeepSeek Harness", "ag": "Antigravity"}
 STATE = {"work": "工作中", "ask": "等待确认", "done": "本轮完成"}
 
 
@@ -226,6 +228,171 @@ def ds_frame(state, f, N):
     return finish(im)
 
 
+# =====================================================================
+# Antigravity：Gemini 四芒星 + 反重力悬停轨道
+# =====================================================================
+AG_BG = (13, 12, 26)
+AG_TILE = (22, 20, 44)
+AG_TEXT = (238, 240, 252)
+AG_SUB = (152, 156, 186)
+AG_DIM = (38, 36, 66)
+
+
+def star4(d, cx, cy, outer_r, inner_r, fill):
+    pts = [
+        (cx, cy - outer_r),
+        (cx + inner_r, cy - inner_r),
+        (cx + outer_r, cy),
+        (cx + inner_r, cy + inner_r),
+        (cx, cy + outer_r),
+        (cx - inner_r, cy + inner_r),
+        (cx - outer_r, cy),
+        (cx - inner_r, cy - inner_r),
+    ]
+    d.polygon([(px * S, py * S) for px, py in pts], fill=fill)
+
+
+def _qbezier(p0, pc, p2, steps=16):
+    pts = []
+    for i in range(steps + 1):
+        u = i / steps
+        m = 1.0 - u
+        x = m * m * p0[0] + 2.0 * m * u * pc[0] + u * u * p2[0]
+        y = m * m * p0[1] + 2.0 * m * u * pc[1] + u * u * p2[1]
+        pts.append((x, y))
+    return pts
+
+
+PRISM_FACETS = [
+    (220, 140, 246),  # 上臂右面：兰花粉紫 #DC8CF6
+    (176, 150, 255),  # 右臂上面：淡薰衣草紫 #B096FF
+    (106, 140, 255),  # 右臂下面：星辉靛蓝 #6A8CFF
+    (86, 174, 255),   # 下臂右面：天青钴蓝 #56AEFF
+    (125, 240, 214),  # 下臂左面：薄荷冰青 #7DF0D6
+    (248, 207, 168),  # 左臂下面：暖杏奶油 #F8CFA8
+    (255, 247, 214),  # 左臂上面：柔光米白黄 #FFF7D6
+    (247, 168, 228),  # 上臂左面：柔粉 #F7A8E4
+]
+
+
+def prism_star4(d, cx, cy, rx, ry, t=0.0, outline_col=None):
+    """8 切面棱彩凹弧四芒星，对齐参考图的上粉紫 / 右蓝紫 / 下青蓝 / 左暖黄切面光影。"""
+    top = (cx, cy - ry)
+    right = (cx + rx, cy)
+    bottom = (cx, cy + ry)
+    left = (cx - rx, cy)
+    kx, ky = 0.06 * rx, 0.06 * ry
+    q_tr = _qbezier(top, (cx + kx, cy - ky), right, 16)
+    q_rb = _qbezier(right, (cx + kx, cy + ky), bottom, 16)
+    q_bl = _qbezier(bottom, (cx - kx, cy + ky), left, 16)
+    q_lt = _qbezier(left, (cx - kx, cy - ky), top, 16)
+
+    facets_pts = [
+        [(cx, cy)] + q_tr[:9],
+        [(cx, cy)] + q_tr[8:],
+        [(cx, cy)] + q_rb[:9],
+        [(cx, cy)] + q_rb[8:],
+        [(cx, cy)] + q_bl[:9],
+        [(cx, cy)] + q_bl[8:],
+        [(cx, cy)] + q_lt[:9],
+        [(cx, cy)] + q_lt[8:],
+    ]
+    for idx, (pts, base_col) in enumerate(zip(facets_pts, PRISM_FACETS)):
+        shimmer = max(0.0, 0.16 * math.sin(math.tau * t + idx * (math.tau / 8.0)))
+        col = lerp(base_col, WHITE, shimmer)
+        d.polygon([(px * S, py * S) for px, py in pts], fill=col)
+
+    # 中心主脊线与棱线柔光
+    if rx >= 14:
+        for tip, seam_col in ((top, (250, 224, 248)), (right, (218, 214, 255)), (bottom, (205, 245, 255)), (left, (255, 248, 225))):
+            d.line([(cx * S, cy * S), ((cx + (tip[0] - cx) * 0.84) * S, (cy + (tip[1] - cy) * 0.84) * S)],
+                   fill=lerp(seam_col, WHITE, 0.45), width=max(1, int(1.3 * S)))
+        for waist in (q_tr[8], q_rb[8], q_bl[8], q_lt[8]):
+            d.line([(cx * S, cy * S), (waist[0] * S, waist[1] * S)],
+                   fill=(220, 232, 255), width=max(1, int(0.9 * S)))
+        d.ellipse([(cx - 2.1) * S, (cy - 2.1) * S, (cx + 2.1) * S, (cy + 2.1) * S], fill=(235, 245, 255))
+
+    perimeter = q_tr[:-1] + q_rb[:-1] + q_bl[:-1] + q_lt
+    edge = outline_col if outline_col is not None else (16, 14, 28)
+    w = max(1, int((1.8 if rx >= 14 else 1.2) * S))
+    d.line([(px * S, py * S) for px, py in perimeter], fill=edge, width=w, joint="curve")
+
+
+def ag_frame(state, f, N):
+    col = hexrgb(COLORS["ag"][state])
+    light = lerp(col, WHITE, 0.42)
+    t = f / N
+    im, d = canvas(AG_BG)
+    cx, cy = 66, 64
+    tx0, tx1, ty = 132, 452, 98
+    if state == "work":
+        k = breath(t, 2)
+        border(d, lerp(AG_BG, col, 0.28 + 0.14 * k))
+        hover = cy + 3.5 * math.sin(t * math.tau)
+        for ring_r, alpha in ((34, 0.14 + 0.08 * k), (24, 0.26 + 0.10 * k)):
+            d.ellipse([(cx - ring_r) * S, (hover - ring_r) * S, (cx + ring_r) * S, (hover + ring_r) * S],
+                      fill=lerp(AG_BG, col, alpha))
+        # 倾斜反重力轨道环与两颗伴飞小星芒
+        orbit = []
+        tilt = -0.35
+        rx, ry = 40, 14
+        for step in range(48):
+            ang = step / 48 * math.tau
+            ox, oy = rx * math.cos(ang), ry * math.sin(ang)
+            px = cx + ox * math.cos(tilt) - oy * math.sin(tilt)
+            py = hover + ox * math.sin(tilt) + oy * math.cos(tilt)
+            orbit.append((px * S, py * S))
+        d.line(orbit + [orbit[0]], fill=lerp(AG_BG, col, 0.55), width=2 * S)
+        prism_star4(d, cx, hover, 23, 28, t)
+        for offset, sz, c_orb in ((0.0, 5.5, (247, 168, 228)), (0.5, 4.2, (125, 240, 214))):
+            ang = (t + offset) * math.tau
+            ox, oy = rx * math.cos(ang), ry * math.sin(ang)
+            px = cx + ox * math.cos(tilt) - oy * math.sin(tilt)
+            py = hover + ox * math.sin(tilt) + oy * math.cos(tilt)
+            star4(d, px, py, sz, sz * 0.30, c_orb)
+        dots = "." * (1 + (f * 3 // N) % 3)
+        fit(d, 130, 18, "Antigravity 正在工作", FONT_B, 30, AG_TEXT)
+        text(d, 132, 62, "Gemini · working" + dots, FONT_R, 16, AG_SUB)
+        d.rounded_rectangle([tx0 * S, ty * S, tx1 * S, (ty + 5) * S], radius=3 * S, fill=AG_DIM)
+        seg = 90
+        p = tx0 - seg + t * (tx1 - tx0 + seg)
+        a, b = max(tx0, p), min(tx1, p + seg)
+        steps = 24
+        for i in range(steps):
+            u0, u1 = max(a, p + seg * i / steps), min(b, p + seg * (i + 1) / steps)
+            if u1 > u0:
+                d.rectangle([u0 * S, ty * S, u1 * S, (ty + 5) * S], fill=lerp(col, light, i / steps))
+    elif state == "ask":
+        k = breath(t, 2)
+        border(d, lerp(AG_BG, col, 0.30 + 0.60 * k), width=3)
+        d.rounded_rectangle([26 * S, 26 * S, 102 * S, 102 * S], radius=18 * S,
+                            fill=lerp(AG_TILE, col, 0.08 + 0.14 * k),
+                            outline=lerp(AG_BG, col, 0.55 + 0.45 * k), width=3 * S)
+        g = lerp(col, light, 0.35 * k)
+        d.rounded_rectangle([59 * S, 40 * S, 69 * S, 72 * S], radius=4 * S, fill=g)
+        d.ellipse([58 * S, 78 * S, 70 * S, 90 * S], fill=g)
+        prism_star4(d, 95, 33, 8, 9.5, t)
+        fit(d, 130, 18, "Antigravity 等待你确认", FONT_B, 30, AG_TEXT)
+        text(d, 132, 62, "请回到任务窗口确认", FONT_R, 16, AG_SUB)
+        d.rounded_rectangle([tx0 * S, ty * S, tx1 * S, (ty + 5) * S], radius=3 * S,
+                            fill=lerp(AG_DIM, col, 0.30 + 0.60 * k))
+    else:  # done
+        k = breath(t, 1)
+        border(d, lerp(AG_BG, col, 0.45 + 0.18 * k))
+        d.ellipse([(cx - 40) * S, (cy - 40) * S, (cx + 40) * S, (cy + 40) * S],
+                  fill=lerp(AG_BG, col, 0.15 + 0.09 * k))
+        d.rounded_rectangle([26 * S, 26 * S, 102 * S, 102 * S], radius=18 * S,
+                            fill=lerp(AG_TILE, col, 0.12 + 0.08 * k),
+                            outline=col, width=3 * S)
+        check_mark(d, 64, 65, 28, lerp(col, WHITE, 0.35 * k), 7)
+        prism_star4(d, 95, 33, 7.6 + 1.2 * k, 9.0 + 1.4 * k, t)
+        fit(d, 130, 18, "Antigravity 本轮完成", FONT_B, 30, AG_TEXT)
+        text(d, 132, 62, "请查看结果与待办", FONT_R, 16, AG_SUB)
+        d.rounded_rectangle([tx0 * S, ty * S, tx1 * S, (ty + 5) * S], radius=3 * S,
+                            fill=lerp(AG_DIM, col, 0.80 + 0.20 * k))
+    return finish(im)
+
+
 SPECS = {  # 名字: (帧函数, 状态, 帧数, 帧间隔ms)
     "cxwork": (cx_frame, "work", 40, 70),
     "cxask": (cx_frame, "ask", 32, 70),
@@ -233,8 +400,11 @@ SPECS = {  # 名字: (帧函数, 状态, 帧数, 帧间隔ms)
     "dswork": (ds_frame, "work", 36, 70),   # 波浪层色块多，帧数取 36/30 以把体积压在 600 KB 内
     "dsask": (ds_frame, "ask", 30, 70),
     "dsdone": (ds_frame, "done", 32, 80),
+    "agwork": (ag_frame, "work", 40, 70),
+    "agask": (ag_frame, "ask", 32, 70),
+    "agdone": (ag_frame, "done", 32, 80),
 }
-ORDER = [b + s for b in ("cc", "cx", "ds") for s in ("work", "ask", "done")]
+ORDER = [b + s for b in ("cc", "cx", "ds", "ag") for s in ("work", "ask", "done")]
 
 
 def save_gif(frames, path, ms):

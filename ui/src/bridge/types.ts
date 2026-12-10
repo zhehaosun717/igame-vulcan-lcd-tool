@@ -120,6 +120,7 @@ export interface LinksInfo {
   codex: boolean
   claude: boolean
   dsh: boolean
+  antigravity: boolean
   signal: boolean
   dotMatrix: boolean
   idleOffsetMs: number
@@ -136,11 +137,13 @@ export interface SetLinksArgs {
   codex?: boolean
   claude?: boolean
   dsh?: boolean
+  antigravity?: boolean
   signal?: boolean
   dotMatrix?: boolean
   idleOffsetMs?: number
   idleRatePercent?: number
 }
+export type LinkClient = 'codex' | 'claude' | 'dsh' | 'antigravity'
 export type LinkDemoState = 'working' | 'waiting' | 'done' | 'idle'
 
 export interface WidgetRequest {
@@ -199,7 +202,7 @@ export interface CmdMap {
   setAutostart: { args: { on: boolean }; data: EmptyData }
   getLinks: { args: EmptyArgs; data: LinksInfo }
   setLinks: { args: SetLinksArgs; data: EmptyData }
-  linkDemo: { args: { state: LinkDemoState }; data: EmptyData }
+  linkDemo: { args: { state: LinkDemoState; client?: LinkClient }; data: EmptyData }
   idleSync: { args: EmptyArgs; data: EmptyData }
   sendWidget: { args: WidgetRequest; data: MessageData }
   getWidgetStatus: { args: EmptyArgs; data: WidgetStatus }

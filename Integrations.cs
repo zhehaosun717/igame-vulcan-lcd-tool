@@ -14,6 +14,7 @@ namespace GpuLcd {
     class LinkConfig {
         public bool Codex = true, Claude = true, Signal = false;
         public bool Dsh = true;
+        public bool Antigravity = true;
         public int IdleOffsetMs = 0;
         public decimal IdleRatePercent = 100m;
         public bool NightMode = false;
@@ -25,10 +26,10 @@ namespace GpuLcd {
         bool completionBusy;
         readonly System.Windows.Forms.Timer linkTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         LinkConfig linkCfg = new LinkConfig();
-        CheckBox chkCodex, chkClaude, chkDsh, chkSignal; NumericUpDown nudOffset, nudRate;   // 新界面通过这些控件驱动原有处理逻辑
+        CheckBox chkCodex, chkClaude, chkDsh, chkAntigravity, chkSignal; NumericUpDown nudOffset, nudRate;   // 新界面通过这些控件驱动原有处理逻辑
         Label linkStatus = new Label(), signalStatus = new Label();
         string linkShown = "idle", linkApplied = "idle", linkAppliedClient = "codex", signalApplied = "";
-        string demoState = ""; DateTime demoUntil, lastLcdTry, lastSignalTry;
+        string demoState = "", demoClient = "codex"; DateTime demoUntil, lastLcdTry, lastSignalTry;
         bool signalBusy;
         long idlePlaybackEpoch;
         int receivedHookEvents; string lastHookEvent="";
@@ -40,7 +41,7 @@ namespace GpuLcd {
             var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
                 WrapContents = false, AutoScroll = true, Padding = new Padding(16) };
             flow.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(500,0),
-                Text = "Codex：天青工作 / 玫红等待 / 黄绿完成\r\nClaude Code：橙色工作 / 金黄等待 / 草绿完成\r\nDeepSeek Harness：深蓝工作 / 紫色等待 / 碧绿完成\r\n灯光节奏三家一致：工作缓慢流动、等待较快呼吸、完成渐亮后保持。\r\nCodex 和 DeepSeek Harness 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。", Margin = new Padding(0,0,0,14) });
+                Text = "Codex：天青工作 / 玫红等待 / 黄绿完成\r\nClaude Code：橙色工作 / 金黄等待 / 草绿完成\r\nDeepSeek Harness：深蓝工作 / 紫色等待 / 碧绿完成\r\nAntigravity：星云紫工作 / 珊瑚红等待 / 星光冰蓝完成\r\n灯光节奏四家一致：工作缓慢流动、等待较快呼吸、完成渐亮后保持。\r\nCodex、DeepSeek Harness 和 Antigravity 结束提示 30 秒，Claude Code 120 秒，然后恢复默认动画。", Margin = new Padding(0,0,0,14) });
             var codex = new CheckBox { Text = "接收 Codex 任务事件", AutoSize = true, Checked = linkCfg.Codex };
             codex.CheckedChanged += (s,e) => { linkCfg.Codex = codex.Checked; if (!codex.Checked) linkState.ClearClient("codex"); SaveLinks(); TickLinks(); };
             chkCodex = codex; flow.Controls.Add(codex);
@@ -50,6 +51,9 @@ namespace GpuLcd {
             var dsh = new CheckBox { Text = "接收 DeepSeek Harness 任务事件", AutoSize = true, Checked = linkCfg.Dsh };
             dsh.CheckedChanged += (s,e) => { linkCfg.Dsh=dsh.Checked; if(!dsh.Checked)linkState.ClearClient("dsh");SaveLinks();TickLinks(); };
             chkDsh = dsh; flow.Controls.Add(dsh);
+            var agy = new CheckBox { Text = "接收 Antigravity 任务事件", AutoSize = true, Checked = linkCfg.Antigravity };
+            agy.CheckedChanged += (s,e) => { linkCfg.Antigravity=agy.Checked; if(!agy.Checked)linkState.ClearClient("antigravity");SaveLinks();TickLinks(); };
+            chkAntigravity = agy; flow.Controls.Add(agy);
             var signal = new CheckBox { Text = "同步到 SignalRGB 灯光", AutoSize = true, Checked = linkCfg.Signal };
             signal.CheckedChanged += (s,e) => { linkCfg.Signal = signal.Checked; signalApplied = ""; SaveLinks(); TickLinks(); };
             chkSignal = signal; flow.Controls.Add(signal);
@@ -74,12 +78,25 @@ namespace GpuLcd {
                     catch(Exception ex){Log("打开 SignalRGB 灯效库失败："+ex.Message);} });
             };
             flow.Controls.Add(apply);
-            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(510,0), Margin = new Padding(0,8,0,8) };
+            var demoRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0,8,0,4) };
+            demoRow.Controls.Add(new Label { Text = "预览客户端", AutoSize = true, Margin = new Padding(0,6,8,0) });
+            string[] demoClientIds = { "codex", "claude", "dsh", "antigravity" };
+            var cmbDemoClient = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
+            cmbDemoClient.Items.AddRange(new object[] { "Codex", "Claude Code", "DeepSeek Harness", "Antigravity" });
+            cmbDemoClient.SelectedIndex = 0;
+            demoRow.Controls.Add(cmbDemoClient);
+            flow.Controls.Add(demoRow);
+            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(510,0), Margin = new Padding(0,4,0,8) };
             string[] states = { "working","waiting","done","idle" }, labels = { "测试工作","测试等待","测试结束","恢复默认" };
             for (int i=0;i<states.Length;i++) {
                 string value=states[i];
                 var b = new Button { Text = labels[i], AutoSize = true, MinimumSize = new Size(110,34) };
-                b.Click += (s,e) => { demoState=value; demoUntil=DateTime.UtcNow.AddSeconds(value=="idle" ? 0 : 8); if(value=="idle"){demoState="";linkState.Clear();} TickLinks(); };
+                b.Click += (s,e) => {
+                    demoClient = value=="idle" ? "codex" : demoClientIds[Math.Max(0, cmbDemoClient.SelectedIndex)];
+                    demoState=value; demoUntil=DateTime.UtcNow.AddSeconds(value=="idle" ? 0 : 8);
+                    if(value=="idle"){demoState="";linkState.Clear();}
+                    TickLinks();
+                };
                 row.Controls.Add(b);
             }
             flow.Controls.Add(row);
@@ -115,7 +132,7 @@ namespace GpuLcd {
             if(!connected || widgetOwnsScreen || !btnUpload.Enabled || File.Exists(StorageOps.Flag))return "ERR 当前不能重播默认动画";
             if(string.IsNullOrEmpty(cfg.Current) || cfg.CurrentIsBg)return "ERR 请先选择默认全屏动画";
             playing="";var result=PlayExternal(cfg.Current,0);
-            if(result.StartsWith("OK")){demoState="idle";demoUntil=DateTime.UtcNow.AddSeconds(30);linkApplied="idle";signalApplied="";TickLinks();}
+            if(result.StartsWith("OK")){demoClient="codex";demoState="idle";demoUntil=DateTime.UtcNow.AddSeconds(30);linkApplied="idle";signalApplied="";TickLinks();}
             return result;
         }
         void StartLinks() {
@@ -133,7 +150,7 @@ namespace GpuLcd {
                             var ev = new JavaScriptSerializer().Deserialize<LinkEvent>(line);
                             if (ev == null || ev.session_id == null || ev.session_id.Length > 200) continue;
                             BeginInvoke(new Action(() => {
-                                if (LinkState.ClientEnabled(ev.client, linkCfg.Codex, linkCfg.Claude, linkCfg.Dsh)) {
+                                if (LinkState.ClientEnabled(ev.client, linkCfg.Codex, linkCfg.Claude, linkCfg.Dsh, linkCfg.Antigravity)) {
                                     receivedHookEvents++;lastHookEvent=ev.client+"/"+ev.hook_event_name;
                                     if(ev.client=="codex" && !completions.Track(ev)) {
                                         if(ev.hook_event_name=="UserPromptSubmit")Log("未纳入屏幕联动：Codex 会话缺少可跟踪的记录路径 session="+ev.session_id);
@@ -151,11 +168,11 @@ namespace GpuLcd {
             });
             th.IsBackground=true; th.Start();
         }
-        // 客户端显示名与动画前缀：claude → cc*.savi，codex → cx*.savi，DeepSeek Harness → ds*.savi。
+        // 客户端显示名与动画前缀：claude → cc*.savi，codex → cx*.savi，DeepSeek Harness → ds*.savi，Antigravity → ag*.savi。
         static string ClientLabel(string client) {
-            return client == "claude" ? "Claude Code" : client == "dsh" ? "DeepSeek Harness" : "Codex";
+            return client == "claude" ? "Claude Code" : client == "dsh" ? "DeepSeek Harness" : client == "antigravity" ? "Antigravity" : "Codex";
         }
-        static string ClientPrefix(string client) { return client == "claude" ? "cc" : client == "dsh" ? "ds" : "cx"; }
+        static string ClientPrefix(string client) { return client == "claude" ? "cc" : client == "dsh" ? "ds" : client == "antigravity" ? "ag" : "cx"; }
         void TickLinks() {
             if(linkCfg.Codex && !completionBusy) {
                 completionBusy=true;
@@ -171,7 +188,7 @@ namespace GpuLcd {
             }
             var now=DateTime.UtcNow;
             string state=now<demoUntil && demoState!="" ? demoState : linkState.Current(now);
-            string client=now<demoUntil && demoState!="" ? "codex" : linkState.CurrentClient;
+            string client=now<demoUntil && demoState!="" ? (LinkState.KnownClient(demoClient) ? demoClient : "codex") : linkState.CurrentClient;
             string text=state=="working" ? "正在工作" : state=="waiting" ? "等待授权" : state=="done" ? "本轮结束" : "空闲";
             if (state!=linkShown) { Log("联动状态：" + text); linkShown=state; }
             // NeedsApply also re-sends a non-idle link animation when the screen was put back on the default animation,

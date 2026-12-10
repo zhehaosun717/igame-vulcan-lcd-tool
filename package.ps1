@@ -8,7 +8,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$ver = '1.0.7'
+$ver = '1.0.8'
 $pluginVer = '0.1.2'
 $csc = 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe'
 Add-Type -AssemblyName System.IO.Compression
@@ -67,7 +67,7 @@ Copy-Item -LiteralPath (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PART
 $integration = Join-Path $stage 'integration'
 New-Item -ItemType Directory -Path $integration -Force | Out-Null
 & $csc /nologo /target:exe /platform:x64 /optimize+ "/out:$integration\GpuLcdHook.exe" /r:System.Web.Extensions.dll "$root\integration\Hook.cs" "$root\integration\LinkState.cs"; Check 'GpuLcdHook'
-foreach ($name in 'CodexLCD.template.html','hooks.example.json','codex-hooks.example.json') { Copy-Item -LiteralPath (Join-Path $root "integration\$name") -Destination $integration }
+foreach ($name in 'CodexLCD.template.html','hooks.example.json','codex-hooks.example.json','antigravity-hooks.example.json') { Copy-Item -LiteralPath (Join-Path $root "integration\$name") -Destination $integration }
 Copy-Item -LiteralPath (Join-Path $root 'anims') -Destination $stage -Recurse
 # Only the plugin runtime is distributed; no src/tests/dependencies/profile files.
 $dshStage = Join-Path $stage 'dsh-plugin'
@@ -79,8 +79,8 @@ Copy-Item -LiteralPath (Join-Path $root 'dsh-plugin\lib') -Destination $dshStage
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $dshStage
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'integration\anims') -Destination $integration -Recurse
-# All nine state animations: Claude and DSH in anims\, Codex in integration\anims\.
-foreach ($anim in 'anims\ccwork.gif','anims\ccask.gif','anims\ccdone.gif','anims\dswork.gif','anims\dsask.gif','anims\dsdone.gif','integration\anims\cxwork.gif','integration\anims\cxask.gif','integration\anims\cxdone.gif') {
+# All twelve state animations: Claude, DSH and Antigravity in anims\, Codex in integration\anims\.
+foreach ($anim in 'anims\ccwork.gif','anims\ccask.gif','anims\ccdone.gif','anims\dswork.gif','anims\dsask.gif','anims\dsdone.gif','anims\agwork.gif','anims\agask.gif','anims\agdone.gif','integration\anims\cxwork.gif','integration\anims\cxask.gif','integration\anims\cxdone.gif') {
   if (-not (Test-Path -LiteralPath (Join-Path $stage $anim))) { throw "Missing state animation: $anim" }
 }
 $licenses = Join-Path $stage 'licenses'

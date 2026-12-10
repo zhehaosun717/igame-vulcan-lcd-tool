@@ -62,19 +62,20 @@ cd ..
 
 保持工具运行，在联动页面启用对应客户端。将 `integration/CodexLCD.template.html` 作为本地 SignalRGB 灯效导入并选中。灯效通过本机事件接口接收状态，工具通过 SignalRGB 自带 MCP 读取确认。
 
-`integration/Hook.cs` 编译为 `GpuLcdHook.exe`。参考 `integration/hooks.example.json` 配置 Claude Code；Codex 示例为 `integration/codex-hooks.example.json`。替换示例安装路径，并将事件项合并到已有配置，避免覆盖其他钩子。动画上传后分别命名为 `ccwork/ccask/ccdone.savi`、`cxwork/cxask/cxdone.savi` 和 `dswork/dsask/dsdone.savi`。
+`integration/Hook.cs` 编译为 `GpuLcdHook.exe`。参考 `integration/hooks.example.json` 配置 Claude Code；Codex 示例为 `integration/codex-hooks.example.json`；Antigravity（桌面版 / IDE / CLI 共用 `~/.gemini/config/hooks.json`）示例为 `integration/antigravity-hooks.example.json`。替换示例安装路径，并将事件项合并到已有配置，避免覆盖其他钩子。动画上传后分别命名为 `ccwork/ccask/ccdone.savi`、`cxwork/cxask/cxdone.savi`、`dswork/dsask/dsdone.savi` 和 `agwork/agask/agdone.savi`。
 
-DeepSeek Harness：不是钩子，而是一个 DSH 插件（`dsh-plugin/` 目录，随安装包和便携包附带）。它把 DSH 的会话状态翻译成同一套事件写进事件管道，client 为 `dsh`，所以不用另配钩子。部署说明见 [插件 README](dsh-plugin/README.md)。**插件 0.1.1 必须配套 GpuLcd >=1.0.5**；原子 `state=waiting` 恢复不适用于旧 1.0.4。旧插件 0.1.0 有中间件截断工具链的缺陷，不再建议使用。仅实际离线验证 DSH **0.2.1-rc.2**；元数据下限收紧为 `>=0.2.1-rc.2`，不再宣称 `>=0.1.7` 普遍兼容，未来版本仍需重新验证契约。Node.js 运行与开发下限保持 **24**。屏上用 `dswork/dsask/dsdone.savi` 三张动画，配色是深蓝 / 紫 / 碧绿（见下方 9 色表）。包内附带 `anims/dswork.gif`、`dsask.gif`、`dsdone.gif`；SAVI 转换后的实际上传须在用户后续授权的受控阶段完成，本轮不上传。有了它，Claude Code、Codex、DeepSeek Harness 三边可以同时驱动同一块屏幕，谁在忙就显示谁。
+DeepSeek Harness：不是钩子，而是一个 DSH 插件（`dsh-plugin/` 目录，随安装包和便携包附带）。它把 DSH 的会话状态翻译成同一套事件写进事件管道，client 为 `dsh`，所以不用另配钩子。部署说明见 [插件 README](dsh-plugin/README.md)。**插件 0.1.1 必须配套 GpuLcd >=1.0.5**；原子 `state=waiting` 恢复不适用于旧 1.0.4。旧插件 0.1.0 有中间件截断工具链的缺陷，不再建议使用。仅实际离线验证 DSH **0.2.1-rc.2**；元数据下限收紧为 `>=0.2.1-rc.2`，不再宣称 `>=0.1.7` 普遍兼容，未来版本仍需重新验证契约。Node.js 运行与开发下限保持 **24**。屏上用 `dswork/dsask/dsdone.savi` 三张动画，配色是深蓝 / 紫 / 碧绿（见下方 12 色表）。包内附带 `anims/dswork.gif`、`dsask.gif`、`dsdone.gif`；SAVI 转换后的实际上传须在用户后续授权的受控阶段完成，本轮不上传。有了它，Claude Code、Codex、DeepSeek Harness 和 Antigravity 四边可以同时驱动同一块屏幕，谁在忙就显示谁。
 
-三路（SignalRGB 灯效、Dot Matrix Studio 点阵屏、联动页说明）共用一套 9 色，每个品牌的每个状态都能分开：
+三路（SignalRGB 灯效、Dot Matrix Studio 点阵屏、联动页说明）共用一套 12 色，每个品牌的每个状态都能分开：
 
 | 品牌 | 工作中 | 等待确认 | 本轮完成 |
 | --- | --- | --- | --- |
 | Claude Code | `#E8622C` 橙 | `#FFD21F` 金黄 | `#5BD44A` 草绿 |
 | Codex | `#00C8F0` 天青 | `#FF3DA8` 玫红 | `#C6F01E` 黄绿 |
 | DeepSeek Harness | `#4D6BFE` 深蓝 | `#A24DFF` 紫 | `#10D9A0` 碧绿 |
+| Antigravity | `#D946EF` 星云紫 | `#FF5252` 珊瑚红 | `#8ED0FF` 星光冰蓝 |
 
-灯光节奏三家一致：工作缓慢流动（横扫光带用该品牌工作色），等待较快呼吸，完成约 1 秒渐亮后保持，不再闪烁。空闲彩虹、熄灯与唤醒不变。手动预览（SignalRGB 里的 Preview）没有来源，按 Codex 这组颜色显示。
+灯光节奏四家一致：工作缓慢流动（横扫光带用该品牌工作色），等待较快呼吸，完成约 1 秒渐亮后保持，不再闪烁。空闲彩虹、熄灯与唤醒不变。手动预览（SignalRGB 里的 Preview）没有来源，按 Codex 这组颜色显示。
 
 点阵屏：联动页勾选「同步到 Dot Matrix Studio 点阵屏」（默认开）。工具从 `%APPDATA%\Dot Matrix Studio\agent-api.json` 读取本机 API 端口和令牌，状态变化时 POST 到 `/api/scene?source=hook`，每 15 秒核对一次屏上画面，Dot Matrix Studio 重启后自动补发；只走 127.0.0.1，不碰显卡屏串口。用了这项同步后，Dot Matrix Studio 自带的状态钩子就不要再挂在助手配置里，否则两边会抢屏。
 

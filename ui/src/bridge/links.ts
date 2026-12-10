@@ -7,6 +7,7 @@ export function mergeLinks(info: LinksInfo, args: SetLinksArgs): LinksInfo {
   if (args.codex !== undefined) next.codex = args.codex
   if (args.claude !== undefined) next.claude = args.claude
   if (args.dsh !== undefined) next.dsh = args.dsh
+  if (args.antigravity !== undefined) next.antigravity = args.antigravity
   if (args.signal !== undefined) next.signal = args.signal
   if (args.dotMatrix !== undefined) next.dotMatrix = args.dotMatrix
   if (args.idleOffsetMs !== undefined) next.idleOffsetMs = args.idleOffsetMs

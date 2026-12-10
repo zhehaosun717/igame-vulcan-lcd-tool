@@ -17,11 +17,12 @@ console.log('PASS effect sender/state validation, numbered event acknowledgement
 
 const NINE={codex:{working:[0,200,240],waiting:[255,61,168],done:[198,240,30]},
  claude:{working:[232,98,44],waiting:[255,210,31],done:[91,212,74]},
- dsh:{working:[77,107,254],waiting:[162,77,255],done:[16,217,160]}};
+ dsh:{working:[77,107,254],waiting:[162,77,255],done:[16,217,160]},
+ antigravity:{working:[217,70,239],waiting:[255,82,82],done:[142,208,255]}};
 const RHYTHM={working:a=>.75+.25*Math.sin(a*Math.PI/1260),waiting:a=>.35+.65*(.5+.5*Math.sin(a*Math.PI/960)),done:a=>.55+.45*Math.min(1,a/1000)};
 const scaled=(rgb,k)=>rgb.map(v=>Math.round(v*k));
-// 1.0.7: Done fades in once over 1 s, then holds steady (no blinking) for every brand, keeping its own hue.
-for(const [brand,event] of [['codex','done'],['claude','claude@done'],['dsh','dsh@done']]){
+// 1.0.8: Done fades in once over 1 s, then holds steady (no blinking) for every brand, keeping its own hue.
+for(const [brand,event] of [['codex','done'],['claude','claude@done'],['dsh','dsh@done'],['antigravity','antigravity@done']]){
  let clock=0;const doneFrames=[];
  const doneCtx={fillRect(){doneFrames.push(this.fillStyle)}};
  const box={document:{getElementById(){return {getContext(){return doneCtx}}}},window:{requestAnimationFrame(){}},console:{log(){}},
@@ -115,7 +116,7 @@ const nightCtx={fillRect(){nightFrames.push(this.fillStyle)},createLinearGradien
 const nightSandbox={document:{getElementById(){return {getContext(){return nightCtx}}}},window:{requestAnimationFrame(){}},console:{log(){}},Date:{now:()=>nightTime},Math,previewState:'Auto',intensity:100,localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v}};
 vm.createContext(nightSandbox);vm.runInContext(code,nightSandbox);
 nightSandbox.onCanvasApiEvent({sender:'GpuLcdTool',event:'sleep'});
-for(const ev of ['working','waiting','done','idle','claude@working','claude@waiting','claude@done','dsh@working','dsh@waiting','dsh@done']){
+for(const ev of ['working','waiting','done','idle','claude@working','claude@waiting','claude@done','dsh@working','dsh@waiting','dsh@done','antigravity@working','antigravity@waiting','antigravity@done']){
  nightSandbox.onCanvasApiEvent({sender:'GpuLcdTool',event:ev});nightSandbox.previewState='Working';nightTime+=60000;
  nightFrames=[];nightSandbox.update();assert.deepEqual(nightFrames,['rgb(0,0,0)']);
 }
@@ -126,9 +127,9 @@ nightSandbox.onCanvasApiEvent({sender:'GpuLcdTool',event:'wake'});nightSandbox.o
 nightFrames=[];nightSandbox.update();assert(nightFrames.some(c=>c!=='rgb(0,0,0)'));assert.equal(store.GpuLcdNightMode,'0');
 console.log('PASS blackout survives task/preview/timeout/reload and only explicit wake restores light.');
 
-// 1.0.7: one 9-color table and one rhythm for all brands; client changes propagate even when the state is unchanged.
+// 1.0.8: one 12-color table and one rhythm for all brands; client changes propagate even when the state is unchanged.
 const rhythmTrace={};
-for(const [brand,prefix] of [['codex','codex@'],['claude','claude@'],['dsh','dsh%40']]){
+for(const [brand,prefix] of [['codex','codex@'],['claude','claude@'],['dsh','dsh%40'],['antigravity','antigravity%40']]){
  let ccTime=10000,ccFrames=[],ccStops=[];
  const ccCtx={fillRect(){ccFrames.push(this.fillStyle)},createLinearGradient(){return {addColorStop(p,c){ccStops.push(c)}}}};
  const cc={document:{getElementById(){return {getContext(){return ccCtx}}}},window:{requestAnimationFrame(){}},console:{log(){}},Date:{now:()=>ccTime},Math,previewState:'Auto',intensity:100};
@@ -155,11 +156,11 @@ for(const [brand,prefix] of [['codex','codex@'],['claude','claude@'],['dsh','dsh
  assert.deepEqual(baseCC(),colors.done,brand+' Done heartbeat must not restart fade-in');
  if(brand!=='codex'){sendCC('done');assert.equal(cc.taskClient,'codex');assert.notDeepEqual(baseCC(),colors.done,'bare event returns to Codex');}
 }
-for(const st of ['working','waiting'])for(const brand of ['claude','dsh'])
+for(const st of ['working','waiting'])for(const brand of ['claude','dsh','antigravity'])
  assert(rhythmTrace[brand][st].every((v,i)=>Math.abs(v-rhythmTrace.codex[st][i])<.02),brand+' '+st+' rhythm matches Codex');
-const nineList=Object.values(NINE).flatMap(o=>Object.values(o).map(c=>c.join()));
-assert.equal(new Set(nineList).size,9,'nine distinct colors');
-console.log('PASS 9-color table, unified working flow / waiting breath / Done fade rhythm, own-color glow, source switching and stable Done.');
+const twelveList=Object.values(NINE).flatMap(o=>Object.values(o).map(c=>c.join()));
+assert.equal(new Set(twelveList).size,12,'twelve distinct colors');
+console.log('PASS 12-color table, unified working flow / waiting breath / Done fade rhythm, own-color glow, source switching and stable Done.');
 
 // DSH retains its own source at every state, including same-state client switches.
 let dsTime=20000,dsFrames=[],dsStops=[],dsLogs=[];
@@ -185,7 +186,7 @@ for(const state of ['working','waiting','done']){
 }
 assert(dsStops.some(c=>c.includes('77,107,254')),'DSH work glow must be blue');
 sendDS('dsh@done');const preserved={state:ds.state,client:ds.taskClient,started:ds.stateStarted,updated:ds.updated,seq:ds.sequence};
-for(const invalid of ['DSH@done','dsh@idle','dsh@sleep','dsh@unknown','other@working','dsh@done@extra','%','%ZZ','x'.repeat(101),'',null,42]){
+for(const invalid of ['DSH@done','ANTIGRAVITY@done','dsh@idle','antigravity@idle','dsh@sleep','dsh@unknown','other@working','dsh@done@extra','%','%ZZ','x'.repeat(101),'',null,42]){
  dsTime+=1;sendDS(invalid);
  assert.deepEqual({state:ds.state,client:ds.taskClient,started:ds.stateStarted,updated:ds.updated,seq:ds.sequence},preserved,'reject '+invalid);
 }

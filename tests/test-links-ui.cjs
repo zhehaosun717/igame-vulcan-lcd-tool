@@ -10,20 +10,21 @@ assert.equal(result.diagnostics.length, 0);
 const sandbox = { exports: {} };
 vm.runInNewContext(result.outputText, sandbox, { timeout: 1000 });
 const { mergeLinks } = sandbox.exports;
-const initial = { codex: true, claude: true, dsh: true, signal: true, dotMatrix: true,
+const initial = { codex: true, claude: true, dsh: true, antigravity: true, signal: true, dotMatrix: true,
   idleOffsetMs: 250, idleRatePercent: 99.9, linkState: 'working', receivedHookEvents: 2,
   lastHookEvent: 'dsh/UserPromptSubmit', sessions: [], statusText: 'LCD', signalText: 'RGB', dotMatrixText: 'Dot' };
 const normalize = value => JSON.parse(JSON.stringify(value));
-for (const key of ['codex', 'claude', 'dsh', 'signal', 'dotMatrix']) {
+for (const key of ['codex', 'claude', 'dsh', 'antigravity', 'signal', 'dotMatrix']) {
   const off = mergeLinks(initial, { [key]: false });
   assert.equal(off[key], false, key + ' explicit false is acknowledged');
   assert.equal(initial[key], true, 'input is not mutated');
   const on = mergeLinks(off, { [key]: true });
   assert.deepEqual(normalize(on), initial, key + ' can re-enable');
 }
-assert.deepEqual(normalize(mergeLinks(initial, { dsh: undefined })), initial);
-const patched = mergeLinks(initial, { codex: false, dsh: false, idleOffsetMs: 0, idleRatePercent: 100 });
+assert.deepEqual(normalize(mergeLinks(initial, { dsh: undefined, antigravity: undefined })), initial);
+const patched = mergeLinks(initial, { codex: false, dsh: false, antigravity: false, idleOffsetMs: 0, idleRatePercent: 100 });
 assert.equal(patched.dsh, false);
+assert.equal(patched.antigravity, false);
 assert.equal(patched.codex, false);
 assert.equal(patched.claude, true);
 assert.equal(patched.idleOffsetMs, 0);

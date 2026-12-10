@@ -102,9 +102,30 @@ namespace GpuLcd {
                 return "PermissionRequest";
             return notificationType == "idle_prompt" ? "Stop" : hookEventName;
         }
-        public static bool KnownClient(string client) { return client == "codex" || client == "claude" || client == "dsh"; }
-        public static bool ClientEnabled(string client, bool codex, bool claude, bool dsh) {
-            return client == "codex" ? codex : client == "claude" ? claude : client == "dsh" && dsh;
+        public static bool KnownClient(string client) { return client == "codex" || client == "claude" || client == "dsh" || client == "antigravity"; }
+        public static string ResolveDemoClient(string client) {
+            return string.IsNullOrEmpty(client) ? "codex" : KnownClient(client) ? client : null;
+        }
+        public static bool ClientEnabled(string client, bool codex, bool claude, bool dsh, bool antigravity = false) {
+            return client == "codex" ? codex : client == "claude" ? claude : client == "dsh" ? dsh : client == "antigravity" && antigravity;
+        }
+        public static string AntigravityEventName(string hookEventName, int invocationNum, string toolName, bool requestFeedback, string terminationReason) {
+            if (hookEventName == "PreInvocation") return invocationNum <= 0 ? "UserPromptSubmit" : "PostToolUse";
+            if (hookEventName == "PreToolUse") {
+                string tool = (toolName ?? "").Trim();
+                if (string.Equals(tool, "ask_question", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(tool, "notify_user", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(tool, "request_user_input", StringComparison.OrdinalIgnoreCase))
+                    return "PermissionRequest";
+                if ((string.Equals(tool, "write_file", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(tool, "edit_file", StringComparison.OrdinalIgnoreCase)) && requestFeedback)
+                    return "PermissionRequest";
+                return "";
+            }
+            if (hookEventName == "PostToolUse") return "PostToolUse";
+            if (hookEventName == "Stop")
+                return string.Equals(terminationReason, "USER_CANCELED", StringComparison.OrdinalIgnoreCase) ? "Interrupt" : "Stop";
+            return "";
         }
         public void Apply(LinkEvent e, DateTime now) {
             if (e == null || !KnownClient(e.client) || string.IsNullOrEmpty(e.session_id) || e.session_id.Length > 200) return;
@@ -173,7 +194,7 @@ namespace GpuLcd {
     public static class ScreenLink {
         public static string Movie(string state, string client) {
             if (state != "working" && state != "waiting" && state != "done") return null;
-            string prefix = client == "claude" ? "cc" : client == "dsh" ? "ds" : "cx";
+            string prefix = client == "claude" ? "cc" : client == "dsh" ? "ds" : client == "antigravity" ? "ag" : "cx";
             return prefix + (state == "working" ? "work.savi" : state == "waiting" ? "ask.savi" : "done.savi");
         }
         // Whether TickLinks must (re)send the link animation. Besides a state or client change, a non-idle link whose

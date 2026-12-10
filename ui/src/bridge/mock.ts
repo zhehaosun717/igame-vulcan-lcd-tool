@@ -17,6 +17,7 @@ import type {
   SetModesArgs,
   SetTextArgs,
   StartUploadArgs,
+  LinkClient,
   LinkDemoState,
   PreviewInfo,
   WidgetRequest,
@@ -377,7 +378,8 @@ function run(cmd: CmdName, args: unknown): MockResult {
     case 'linkDemo': {
       const b = writeBlock()
       if (b) return { ok: false, error: b }
-      state.linkState = (args as { state: LinkDemoState }).state
+      const a = args as { state: LinkDemoState; client?: LinkClient }
+      state.linkState = a.state
       broadcastState()
       return { ok: true, data: {} }
     }
@@ -462,7 +464,7 @@ const MODE_NAMES = ['自定义动画/图片', 'CPU 频率', 'CPU 占用', 'CPU �
 const modes = { selected: [0], interval: 10, auto: true }
 const textInfo: SetTextArgs = { text: '', fontSize: 0, color: 'FF0000', show: false }
 const live = { on: false, autostart: false }
-const links = { codex: true, claude: true, dsh: true, signal: false, dotMatrix: true, idleOffsetMs: 0, idleRatePercent: 100 }
+const links = { codex: true, claude: true, dsh: true, antigravity: true, signal: false, dotMatrix: true, idleOffsetMs: 0, idleRatePercent: 100 }
 let widget: WidgetStatus = { active: false, kind: null, sent: '', error: '' }
 
 // 与真实 C# 的 WebWriteBlock 一致
