@@ -33,6 +33,7 @@ declare module 'vue' {
     UCheckbox: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Checkbox.vue')['default']
     UFormField: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/FormField.vue')['default']
     UInput: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Input.vue')['default']
+    USelect: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Select.vue')['default']
     WidgetNotifyCard: typeof import('./src/components/WidgetNotifyCard.vue')['default']
     WidgetProgressCard: typeof import('./src/components/WidgetProgressCard.vue')['default']
     WidgetStatusCard: typeof import('./src/components/WidgetStatusCard.vue')['default']

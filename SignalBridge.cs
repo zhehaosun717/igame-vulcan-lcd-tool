@@ -109,7 +109,7 @@ namespace GpuLcd {
       lastSignalPreview=match.Groups[1].Value;
       string preview=lastSignalPreview.ToLowerInvariant();
       if(preview=="working" || preview=="waiting" || preview=="done" || preview=="idle"){
-       Log("SignalRGB 反向预览："+preview);demoState=preview;demoUntil=DateTime.UtcNow.AddSeconds(8);TickLinks();
+       Log("SignalRGB 反向预览："+preview);demoClient="codex";demoState=preview;demoUntil=DateTime.UtcNow.AddSeconds(8);TickLinks();
       }
      }
      string marker,ackState,ackClient;
