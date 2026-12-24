@@ -1,10 +1,10 @@
 """最终 12 张状态动画（480x128 GIF）：Claude / Codex / DeepSeek Harness / Antigravity × 工作中 / 等待确认 / 本轮完成。
 
-四路统一 12 色（显卡屏、SignalRGB、点阵屏共用）：
-  Claude Code       工作 #E8622C  等待 #FFD21F  完成 #5BD44A   （沿用 make_claude_anims.py 的设计，只换颜色）
-  Codex             工作 #00C8F0  等待 #FF3DA8  完成 #C6F01E   （扫描线：</> 图标 + 光束 + 底部进度条）
-  DeepSeek Harness  工作 #4D6BFE  等待 #A24DFF  完成 #10D9A0   （鲸鱼浮在三层波浪上）
-  Antigravity       工作 #D946EF  等待 #FF5252  完成 #8ED0FF   （8 切面棱彩四芒星 + 反重力轨道，边框/灯光/点阵保留统一主色）
+四路统一 12 色来自 integration/palette.json（显卡屏、SignalRGB、点阵屏共用；改色先改 palette.json 并运行 tools/build_palette.py）：
+  Claude Code       橙暖色系（沿用 make_claude_anims.py 的设计）
+  Codex             冷色系（扫描线：</> 图标 + 光束 + 底部进度条）
+  DeepSeek Harness  蓝紫青系（鲸鱼浮在三层波浪上）
+  Antigravity       紫红冰蓝系（8 切面棱彩四芒星 + 反重力轨道，边框/灯光/点阵保留统一主色）
 
 用法：
   python tools/make_brand_anims.py [--check FFMPEG] [--old OLD_DIR]
@@ -41,12 +41,7 @@ def hexrgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
-COLORS = {
-    "cc": {"work": "#E8622C", "ask": "#FFD21F", "done": "#5BD44A"},
-    "cx": {"work": "#00C8F0", "ask": "#FF3DA8", "done": "#C6F01E"},
-    "ds": {"work": "#4D6BFE", "ask": "#A24DFF", "done": "#10D9A0"},
-    "ag": {"work": "#D946EF", "ask": "#FF5252", "done": "#8ED0FF"},
-}
+from palette_generated import BRAND_COLORS as COLORS  # noqa: E402  颜色单源：integration/palette.json
 BRAND = {"cc": "Claude Code", "cx": "Codex", "ds": "DeepSeek Harness", "ag": "Antigravity"}
 STATE = {"work": "工作中", "ask": "等待确认", "done": "本轮完成"}
 
@@ -507,7 +502,7 @@ def main(argv):
         else:
             raise SystemExit("unknown argument: " + argv[0])
     os.makedirs(ANIMS, exist_ok=True)
-    # Claude：沿用原设计，颜色已在 make_claude_anims.py 里换成统一 9 色
+    # Claude：沿用原设计，颜色由 make_claude_anims.py 从 palette.json 生成色板读取
     subprocess.run([sys.executable, os.path.join(REPO, "make_claude_anims.py"), ANIMS], check=True, capture_output=True)
     for name, (fn, state, n, ms) in SPECS.items():
         save_gif([fn(state, f, n) for f in range(n)], out_path(name), ms)

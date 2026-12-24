@@ -202,10 +202,11 @@ def cx_c():
 
 
 # =====================================================================
-# DeepSeek Harness：品牌深蓝 #4D6BFE，鲸鱼
+# DeepSeek Harness：品牌主色（取自 palette.json 的 dsh.working），鲸鱼
 # =====================================================================
 DS_BG = (14, 17, 32)
-DS_BLUE = (77, 107, 254)
+from palette_generated import CLIENT_RGB as _CLIENT_RGB
+DS_BLUE = _CLIENT_RGB["dsh"]["working"]  # 来自 integration/palette.json
 DS_LIGHT = (150, 172, 255)
 DS_BELLY = (108, 134, 255)
 DS_TEXT = (238, 241, 250)

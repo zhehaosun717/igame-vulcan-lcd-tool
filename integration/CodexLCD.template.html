@@ -12,12 +12,14 @@ var state="idle",updated=Date.now(),lastPreview="Auto",manualState="",manualUnti
 var taskClient="codex",stateStarted=Date.now();
 // The shared 12-color table (same values as DotMatrixScene.cs); full-brightness hex per brand and state.
 // The working sweep glow uses the brand's working color. Manual previews (no source) use Codex.
+// BEGIN GENERATED PALETTE (from integration/palette.json; run python tools/build_palette.py)
 var PALETTE={
- codex:{working:"#00C8F0",waiting:"#FF3DA8",done:"#C6F01E"},
  claude:{working:"#E8622C",waiting:"#FFD21F",done:"#5BD44A"},
+ codex:{working:"#00C8F0",waiting:"#FF3DA8",done:"#C6F01E"},
  dsh:{working:"#4D6BFE",waiting:"#A24DFF",done:"#10D9A0"},
  antigravity:{working:"#D946EF",waiting:"#FF5252",done:"#8ED0FF"}
 };
+// END GENERATED PALETTE
 var IDLE_BASE=[40,220,196]; // covered by the rainbow stripes; kept for the idle brightness factor only
 function rgbOf(hex){var n=parseInt(hex.slice(1),16);return [(n>>16)&255,(n>>8)&255,n&255];}
 // One rhythm for every brand, as a brightness factor over the age of the shown state (ms):
