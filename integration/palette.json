@@ -1,0 +1,9 @@
+{
+  "idle": "#5AA0FF",
+  "clients": {
+    "claude": { "working": "#E8622C", "waiting": "#FFD21F", "done": "#5BD44A" },
+    "codex": { "working": "#00C8F0", "waiting": "#FF3DA8", "done": "#C6F01E" },
+    "dsh": { "working": "#4D6BFE", "waiting": "#A24DFF", "done": "#10D9A0" },
+    "antigravity": { "working": "#D946EF", "waiting": "#FF5252", "done": "#8ED0FF" }
+  }
+}

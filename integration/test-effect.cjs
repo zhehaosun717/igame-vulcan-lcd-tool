@@ -15,10 +15,13 @@ s.update();assert(typeof ctx.fillStyle==='string');
 assert(!html.includes('XMLHttpRequest'));assert(!html.includes('19347'));
 console.log('PASS effect sender/state validation, numbered event acknowledgement, manual preview, and rendering; no loopback requests.');
 
-const NINE={codex:{working:[0,200,240],waiting:[255,61,168],done:[198,240,30]},
- claude:{working:[232,98,44],waiting:[255,210,31],done:[91,212,74]},
- dsh:{working:[77,107,254],waiting:[162,77,255],done:[16,217,160]},
- antigravity:{working:[217,70,239],waiting:[255,82,82],done:[142,208,255]}};
+// Expected RGB triples come from the single-source palette.json (no hardcoded hexes in tests).
+const paletteJson=JSON.parse(fs.readFileSync(__dirname+'/palette.json','utf8'));
+const hexRgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const NINE={codex:{working:hexRgb(paletteJson.clients.codex.working),waiting:hexRgb(paletteJson.clients.codex.waiting),done:hexRgb(paletteJson.clients.codex.done)},
+ claude:{working:hexRgb(paletteJson.clients.claude.working),waiting:hexRgb(paletteJson.clients.claude.waiting),done:hexRgb(paletteJson.clients.claude.done)},
+ dsh:{working:hexRgb(paletteJson.clients.dsh.working),waiting:hexRgb(paletteJson.clients.dsh.waiting),done:hexRgb(paletteJson.clients.dsh.done)},
+ antigravity:{working:hexRgb(paletteJson.clients.antigravity.working),waiting:hexRgb(paletteJson.clients.antigravity.waiting),done:hexRgb(paletteJson.clients.antigravity.done)}};
 const RHYTHM={working:a=>.75+.25*Math.sin(a*Math.PI/1260),waiting:a=>.35+.65*(.5+.5*Math.sin(a*Math.PI/960)),done:a=>.55+.45*Math.min(1,a/1000)};
 const scaled=(rgb,k)=>rgb.map(v=>Math.round(v*k));
 // 1.0.8: Done fades in once over 1 s, then holds steady (no blinking) for every brand, keeping its own hue.

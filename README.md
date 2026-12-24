@@ -77,7 +77,18 @@ DeepSeek Harness：不是钩子，而是一个 DSH 插件（`dsh-plugin/` 目录
 
 灯光节奏四家一致：工作缓慢流动（横扫光带用该品牌工作色），等待较快呼吸，完成约 1 秒渐亮后保持，不再闪烁。空闲彩虹、熄灯与唤醒不变。手动预览（SignalRGB 里的 Preview）没有来源，按 Codex 这组颜色显示。
 
-点阵屏：联动页勾选「同步到 Dot Matrix Studio 点阵屏」（默认开）。工具从 `%APPDATA%\Dot Matrix Studio\agent-api.json` 读取本机 API 端口和令牌，状态变化时 POST 到 `/api/scene?source=hook`，每 15 秒核对一次屏上画面，Dot Matrix Studio 重启后自动补发；只走 127.0.0.1，不碰显卡屏串口。用了这项同步后，Dot Matrix Studio 自带的状态钩子就不要再挂在助手配置里，否则两边会抢屏。
+颜色单源：以上 12 色和点阵屏空闲色（`idle`）的唯一来源是 `integration/palette.json`。改色只改这个 JSON，再运行 `python tools/build_palette.py` 同步生成三处：`integration/Palette.g.cs`（编译进 GpuLcd，供点阵屏用）、`integration/CodexLCD.template.html` 里的 `PALETTE`（SignalRGB 用）、`tools/palette_generated.py`（GIF 脚本用）。运行 `python tools/build_palette.py --check` 可检查生成物有没有被手改漂移。显卡屏 GIF 用 `python tools/make_brand_anims.py` 生成（内部会调根目录 `make_claude_anims.py`，两者颜色都来自生成色板）；旧的 `make_dsh_anims.py` 因配色过时已删除。`integration/test-effect.cjs` 与 `tests/DotMatrixTests.cs` 也都直接对照 `palette.json` 校验，不写死色值。
+
+点阵屏：联动页勾选「同步到 Dot Matrix Studio 点阵屏」（默认开）。GpuLcd 只是点阵屏的一个任务状态订阅源，点阵屏本身是独立作品，本地操作优先：
+
+- 发送规则：只在状态或熄灯变化时 POST 到 `/api/scene?source=hook`，平时每 60 秒一次保活，读取 `agent-api.json` 发现 pid/token 变化（Dot Matrix Studio 重启）后 5 秒内补发。不再每 15 秒 GET 核对，也不盲重试。
+- 夜间熄灯：发显式 `{"kind":"off"}`。若连的是尚未升级的旧版 Dot Matrix Studio（返回 HTTP 400），自动回退发旧的空像素帧，因此 GpuLcd 可以先单独升级。
+- 本地优先：你在 Dot Matrix Studio 里投屏、存 GIF、清屏、显示硬件时钟或关闭「Agent 显示」时，外部推送只更新内存里的最新场景，绝不抢屏；你切回「Agent 显示」时立即显示最新任务状态（包括熄灯）。
+- 颜色一致：所有状态（包括 `idle`）都显式带 `palette.json` 的 `color`，不再使用 DMS 兜底色。
+- MCP 边界：新版 Dot Matrix Studio 已移除向物理屏直推画面的 MCP 工具（`set_status`、`set_mood`、`show_text`、`draw_pixels`），AI 在编辑器里画作品仍可用 `editor_draw`。不要再把 Dot Matrix Studio 自带的 hook CLI 挂进助手生命周期 hook，任务状态统一由 GpuLcd 推送。
+- 回滚开关：如需临时恢复旧的「每 15 秒 GET 核对 + 2 秒重试」逻辑，在 `%APPDATA%\GpuLcdTool\integration.json` 里把 `"DotMatrixLegacyMode"` 设为 `true`（改回 `false` 或删掉该项即恢复新逻辑，不用重装）。
+
+只走 127.0.0.1，不碰显卡屏串口。
 
 ## 1.0.5 修复与验证范围
 

@@ -19,6 +19,8 @@ namespace GpuLcd {
         public decimal IdleRatePercent = 100m;
         public bool NightMode = false;
         public bool DotMatrix = true;
+        // Rollback switch: true restores the pre-decoupling 15s GET polling + 2s retry bridge.
+        public bool DotMatrixLegacyMode = false;
     }
     partial class MainForm {
         readonly LinkState linkState = new LinkState();

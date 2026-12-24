@@ -65,5 +65,37 @@ namespace GpuLcd {
                 return fields.TryGetValue("shown", out shown) && shown is bool && (bool)shown;
             }
         }
+
+        // Posts a feed scene; when night mode sends kind:"off" to an older Dot Matrix Studio that rejects
+        // unknown kinds with HTTP 400, automatically retries once with the legacy blank pixel frame.
+        // Never throws: transport/HTTP errors come back in DotPostResult so the bridge can back off cleanly.
+        public static DotPostResult PostFeed(DotMatrixEndpoint endpoint, Dictionary<string, object> scene, int timeoutMs) {
+            try {
+                return new DotPostResult { Ok = true, Shown = PostScene(endpoint, scene, timeoutMs) };
+            } catch (WebException ex) {
+                var resp = ex.Response as HttpWebResponse;
+                int code = resp == null ? 0 : (int)resp.StatusCode;
+                if (code == 400 && IsOffScene(scene)) {
+                    try {
+                        return new DotPostResult { Ok = true, Shown = PostScene(endpoint, DotMatrixScene.LegacyNight(), timeoutMs), LegacyFallback = true };
+                    } catch (Exception fallbackEx) {
+                        return new DotPostResult { Ok = false, Error = fallbackEx.Message };
+                    }
+                }
+                return new DotPostResult { Ok = false, Error = code > 0 ? "HTTP " + code : ex.Message };
+            } catch (Exception ex) {
+                return new DotPostResult { Ok = false, Error = ex.Message };
+            }
+        }
+
+        public static bool IsOffScene(Dictionary<string, object> scene) {
+            object kind;
+            return scene != null && scene.TryGetValue("kind", out kind) && Convert.ToString(kind) == "off";
+        }
+    }
+
+    public sealed class DotPostResult {
+        public bool Ok, Shown, LegacyFallback;
+        public string Error = "";
     }
 }

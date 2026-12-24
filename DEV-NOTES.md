@@ -10,6 +10,8 @@
 | 做什么 | 命令 |
 |---|---|
 | 只重编 C#（含嵌入已有 dist） | `build.cmd` |
+| 改品牌/状态颜色 | 只改 `integration/palette.json`，跑 `python tools/build_palette.py`；`--check` 校验同步 |
+| 点阵屏与色板离线回归（不碰设备/托盘） | `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-dotmatrix-offline.ps1` |
 | 改了前端后 | `cd ui && npx vue-tsc --noEmit && npm run build`，再 `build.cmd` |
 | 准备安装包 + 便携版 + 插件 0.1.1 | `.\package.ps1`（强制重建 UI，检查插件 src/lib）→ `release\` |
 | 真机命令层测试（107 项） | `.\integration\run-webbridge-test.ps1`（会请托盘程序先退出；测后自行重启） |
@@ -40,7 +42,8 @@
 - 用已有依赖执行 `.\package.ps1`：强制重建 UI/dist 并嵌进新 exe，`node dsh-plugin/build.mjs --check` 不改冻结 lib；不安装依赖、不运行宿主/安装器、不碰真实 profile。
 - 打包以白名单复制插件运行库、package、manifest、patch、README、CONTRACTS 和根 LICENSE；独立插件 zip 与两种宿主包逐文件相同。所有生成 JSON 为 UTF-8 无 BOM。旧同名产物/校验和先复制进唯一的 release/backups 子目录，不覆盖旧备份；旧版附件不变。
 - 用可用的 Python 运行 `tools/verify-package.py`，核验完整清单、assembly/file 版本、真实内嵌 UI 与刚重建 dist、独立插件相等、三条 SHA256SUMS、厂商库加载和 TEMP 转换。反射读取资源，不执行宿主或安装器入口。
-- 离线回归包括完整 52 插件测试、Link 250 / Completion 25 / DotMatrix 67 / Display 15 / VendorRuntime 5 断言、灯效脚本和 UI 合并回归。DotMatrixTests 仅随机端口 fake API。不得用 live 脚本替代。
+- 离线回归包括完整 52 插件测试、Link / Completion / DotMatrix / Display / VendorRuntime 断言、灯效脚本和 UI 合并回归。DotMatrixTests 仅随机端口 fake API 与模拟时钟（`tests/run-dotmatrix-offline.ps1` 在临时目录编译运行，同时跑 `build_palette.py --check` 和 `test-effect.cjs`）。不得用 live 脚本替代。
+- 点阵屏解耦（1C+2C+3A）：调度逻辑在 `integration/DotFeedRunner.cs`（变化即发、5 秒失败退避、60 秒心跳、off 遇 400 自动回退空像素帧；`DotMatrixLegacyMode` 走旧轮询分支），`DotMatrixBridge.cs` 只负责 UI 和线程切换。`integration/Palette.g.cs` 和 `tools/palette_generated.py` 由 `tools/build_palette.py` 生成并已提交入库，`csc` 可直接编译无需预跑 Python。模板 `PALETTE` 块用 `// BEGIN GENERATED PALETTE` / `// END GENERATED PALETTE` 标记包住，手改会被 `--check` 拦下。
 - 灯效模板支持 dsh@ 状态与来源回执；UI 部分保存基线、unknown-source 拒绝、15 秒同级来源保持见本版 release notes。只验证离线逻辑，不声称实际灯效/屏幕生效。GIF 随包；SAVI 后续经用户批准受控上传。dot-motion-builder 版本与包不变。
 - 本阶段不 commit/push/tag、不操作 GitHub、不修改真实安装；发布由协调者执行。
 
